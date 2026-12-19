@@ -19,7 +19,7 @@ $middleware = new AuthorizationMiddleware(
 $route->middleware($middleware);
 ```
 
-The resource resolver must query the resource with a tenant predicate, then return its authoritative owner and tenant metadata. When a tenant is present on either side, a missing or mismatched tenant on the other side is denied. Returning null for a route that requires a resource should leave the decision to the configured rules; `ResourceOwnershipPolicy` denies missing resources for its configured actions, and other resource-required actions should have an equivalent rule.
+The resource resolver must query the resource with a tenant predicate, then return its authoritative owner and tenant metadata. When a tenant is present on either side, a missing or mismatched tenant on the other side is denied; when neither side has one, no tenant check runs, so a multi-tenant resolver must fail closed on its own. The middleware does not hand the authorized resource to the handler: use the same trusted lookup there or authorize again. Returning null for a route that requires a resource should leave the decision to the configured rules; `ResourceOwnershipPolicy` denies missing resources for its configured actions, and other resource-required actions should have an equivalent rule.
 
 ## RBAC adapters
 

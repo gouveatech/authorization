@@ -38,4 +38,16 @@ final class PrincipalReference
             throw new InvalidArgumentException(sprintf('The principal %s is invalid.', $name));
         }
     }
+
+    /** @return array<never, never> */
+    public function __serialize(): array
+    {
+        throw new \LogicException('A principal reference cannot be serialized.');
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new \LogicException('A principal reference cannot be unserialized.');
+    }
 }

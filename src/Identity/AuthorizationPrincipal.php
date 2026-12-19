@@ -44,4 +44,16 @@ final class AuthorizationPrincipal
             throw new InvalidArgumentException(sprintf('The principal %s is invalid.', $name));
         }
     }
+
+    /** @return array<never, never> */
+    public function __serialize(): array
+    {
+        throw new \LogicException('An authorization principal cannot be serialized.');
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new \LogicException('An authorization principal cannot be unserialized.');
+    }
 }

@@ -27,8 +27,15 @@ final class AuthorizationResource
         }
     }
 
+    /** @return array<never, never> */
     public function __serialize(): array
     {
-        throw new LogicException('Authorization resources cannot be serialized.');
+        throw new \LogicException('An authorization resource cannot be serialized.');
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new \LogicException('An authorization resource cannot be unserialized.');
     }
 }

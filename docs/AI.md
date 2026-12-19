@@ -11,4 +11,8 @@ This package evaluates application authorization. Treat its inputs and contracts
 7. Keep audit data redacted. Never log request/resource objects, IDs, exception messages, permission-provider results, or tenant identifiers by default.
 8. Run `composer check`, inspect `THREAT-MODEL.md`, and add regression tests for every change to policies, providers, hierarchy, middleware, or context handling.
 
+Do not rely on the package for a tenant when the application is multi-tenant but resolves none: with no tenant on either side the tenant boundary does not run.
+
 The consuming application owns role names, permission storage, tenant predicates, resource loading, cross-tenant administrative policy, CSRF, and any cache invalidation.
+9. Treat only `isGranted()` (or `allows()`) as permission. `isDenied()` is false for `UNAVAILABLE`; never branch on it alone.
+10. Never serialize decisions, requests, contexts, resources, or principals into caches, queues, or sessions.

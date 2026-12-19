@@ -17,8 +17,8 @@ final class AuthorizationContext
      */
     public function __construct(
         public readonly ?TenantReference $tenant = null,
-        public readonly ?string $correlationId = null,
-        array $attributes = [],
+        #[\SensitiveParameter] public readonly ?string $correlationId = null,
+        #[\SensitiveParameter] array $attributes = [],
     ) {
         if ($correlationId !== null && (strlen($correlationId) > 128 || preg_match('/[\x00-\x1f\x7f]/', $correlationId) === 1)) {
             throw new InvalidArgumentException('The authorization correlation ID is invalid.');
@@ -42,8 +42,15 @@ final class AuthorizationContext
         return $this->attributes[$name] ?? null;
     }
 
+    /** @return array<never, never> */
     public function __serialize(): array
     {
-        throw new \LogicException('Authorization context cannot be serialized.');
+        throw new \LogicException('An authorization context cannot be serialized.');
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new \LogicException('An authorization context cannot be unserialized.');
     }
 }

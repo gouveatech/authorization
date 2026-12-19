@@ -40,7 +40,12 @@ final class AuthorizationMiddleware implements MiddlewareInterface
             return $this->errorResponse(401, 'Authentication is required.');
         }
 
-        $decision = $this->manager->decide($authorizationRequest);
+        try {
+            $decision = $this->manager->decide($authorizationRequest);
+        } catch (Throwable) {
+            return $this->errorResponse(503, 'Authorization is temporarily unavailable.');
+        }
+
         if ($decision->outcome === AuthorizationOutcome::UNAVAILABLE) {
             return $this->errorResponse(503, 'Authorization is temporarily unavailable.');
         }

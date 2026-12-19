@@ -11,7 +11,7 @@ final class RoleHierarchy
 {
     private const MAX_ROLES = 512;
 
-    /** @var array<string, list<string>> */
+    /** @var array<string, list<RoleName>> */
     private array $parentsByRole;
 
     /** @param array<array-key, mixed> $parentsByRole */
@@ -42,32 +42,45 @@ final class RoleHierarchy
         }
 
         $this->assertAcyclic($graph);
-        $this->parentsByRole = $graph;
+        $parents = [];
+        foreach ($graph as $child => $parentNames) {
+            $parents[$child] = array_map(static fn (string $name): RoleName => new RoleName($name), $parentNames);
+        }
+        $this->parentsByRole = $parents;
     }
 
     /**
-     * @param iterable<RoleName> $assignedRoles
+     * Expands assigned roles with every inherited parent, each exactly once, in discovery order.
+     * Both the assignment stream and the expansion are bounded, so a faulty provider cannot spin forever.
+     *
+     * @param iterable<mixed> $assignedRoles Provider output; anything other than RoleName is rejected.
      * @return list<RoleName>
      */
     public function effectiveRoles(iterable $assignedRoles): array
     {
         $effective = [];
         $queue = [];
+        $assigned = 0;
         foreach ($assignedRoles as $role) {
-            $queue[] = $role->value;
+            if (++$assigned > self::MAX_ROLES) {
+                throw new InvalidRoleHierarchyException('The assigned role set is too large.');
+            }
+            if (!$role instanceof RoleName) {
+                throw new InvalidRoleHierarchyException('An assigned role is invalid.');
+            }
+            $queue[] = $role;
         }
 
-        while ($queue !== []) {
-            $name = array_shift($queue);
-            if (isset($effective[$name])) {
+        for ($cursor = 0; isset($queue[$cursor]); $cursor++) {
+            $role = $queue[$cursor];
+            if (isset($effective[$role->value])) {
                 continue;
             }
             if (count($effective) >= self::MAX_ROLES) {
                 throw new InvalidRoleHierarchyException('The effective role set is too large.');
             }
-
-            $effective[$name] = new RoleName($name);
-            foreach ($this->parentsByRole[$name] ?? [] as $parent) {
+            $effective[$role->value] = $role;
+            foreach ($this->parentsByRole[$role->value] ?? [] as $parent) {
                 $queue[] = $parent;
             }
         }
