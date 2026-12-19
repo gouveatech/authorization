@@ -1,10 +1,10 @@
 # GT-FRAMEWORK-007 — Authorization
 
 > **Retomada**
-> - **Feito e provado:** implementação e documentação completas; validações locais passaram em PHP 8.5.13 no Windows.
+> - **Feito e provado:** implementação publicada; CI completa passou em PHP 8.1–8.5 nos dois sistemas operacionais e Code Audit/Git-meta.
 > - **Decisões:** sem catálogo universal/esquema; deny-overrides; tenant ausente nega; exceção cross-tenant explícita não concede a permissão.
-> - **Bloqueio:** nenhum; o remoto estava vazio e o CI matricial ainda depende do push.
-> - **Próximo:** registrar o SHA do candidato, publicar para auditoria, confirmar CI e finalizar este relatório; sem tag/release estável.
+> - **Bloqueio:** nenhum para a entrega do candidato; a auditoria independente do Claudinho antecede qualquer release estável.
+> - **Próximo:** revisão independente; sem tag/release estável antes da aprovação.
 
 ## Mission scope
 
@@ -24,7 +24,7 @@ Direct runtime requirements are stable `gouveatech/authentication:^0.1.0` and th
 
 ## Local verification
 
-Environment: PHP 8.5.13, Windows. PHP 8.1–8.5 on Ubuntu and Windows is configured in CI; that remote matrix is pending publication.
+Environment: PHP 8.5.13, Windows. GitHub Actions completed successfully for PHP 8.1–8.5 on both Ubuntu and Windows (10 quality jobs), plus the Code Audit/Git metadata job.
 
 - `composer validate --strict`: passed.
 - PHP lint: passed, 43 PHP files.
@@ -33,6 +33,7 @@ Environment: PHP 8.5.13, Windows. PHP 8.1–8.5 on Ubuntu and Windows is configu
 - `composer audit --locked`: no security vulnerability advisories found.
 - Integration demo: passed for direct permission, RBAC/inheritance, gate, owner, tenant boundary, Core, and PSR-15.
 - Code Audit 1.1.0 `scan --changed`: 61 files scanned, zero findings.
+- Code Audit `git-meta --range HEAD`: one published implementation commit checked, zero findings; the same audit job passed in CI.
 - `git diff --cached --check`: passed.
 
 ## Benchmark methodology and results
@@ -47,4 +48,4 @@ Environment: PHP 8.5.13, Windows. PHP 8.1–8.5 on Ubuntu and Windows is configu
 
 ## Publication and remaining limits
 
-Implementation commit SHA: **pending first commit**. Git metadata audit, push result, and CI result will be recorded after the candidate is published. The implementation is an audit candidate only: no stable tag or Packagist release will be created before Claudinho's independent approval. No PHP 8.1–8.4 runtime was available locally; compatibility there is pending the configured CI matrix. Production deployment is outside this library mission.
+Implementation commit SHA: [`daed2b6957fa0dde474774aa979a8c66df9ad387`](https://github.com/gouveatech/authorization/commit/daed2b6957fa0dde474774aa979a8c66df9ad387). Push succeeded to `main`. CI run [#1](https://github.com/gouveatech/authorization/actions/runs/50531948602) passed all 11 jobs, including PHP 8.1–8.5 on Ubuntu and Windows, content scan, and Git metadata audit. No PHP 8.1–8.4 runtime was available locally; compatibility was verified by those CI jobs. The implementation remains an audit candidate: no stable tag or Packagist release will be created before Claudinho's independent approval. Production deployment is outside this library mission.
