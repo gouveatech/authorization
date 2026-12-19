@@ -72,16 +72,15 @@ Os tempos não representam latência de banco: o benchmark é em memória. A evi
 
 ## Auditoria, publicação e CI
 
-Preencher após o commit e a execução remota:
+### Evidência desta execução
 
 - Code Audit `scan --changed`: passou, 0 achados em 30 arquivos.
-- Git metadata audit (`origin/main..HEAD`):
-- Commit de implementação:
-- Commit do relatório final:
-- Push:
-- GitHub Actions PHP 8.1–8.5, Ubuntu e Windows:
-- SHA final em `origin/main`:
-- Reserva de governança:
+- Git metadata audit (`origin/main..HEAD`): passou para o commit de implementação, 1 commit verificado, 0 achados.
+- Commit de implementação homologado: `6e26854824f2027b7b54a546937b75c7ec568001` (`fix(authorization): enforce strict tenant authorization`).
+- Push de `main`: concluído em `origin`; sem force push.
+- GitHub Actions run [#5](https://github.com/gouveatech/authorization/actions/runs/50539843188): sucesso; 10 jobs de matriz (PHP 8.1–8.5 em Ubuntu e Windows) e o job de Code Audit/Git metadata concluídos sem falhas.
+- SHA do código coberto pela CI e publicado: `6e26854824f2027b7b54a546937b75c7ec568001`.
+- A reserva será liberada após o commit/push desta atualização final do relatório.
 
 Nenhuma tag/release estável será criada nesta missão. A implementação será devolvida para auditoria independente final do Claudinho.
 
