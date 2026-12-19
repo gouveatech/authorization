@@ -97,6 +97,6 @@ composer demo
 composer benchmark
 ```
 
-CI runs PHP 8.1–8.5 on Ubuntu and Windows, package checks, the integration demo, and Code Audit. `benchmarks/run.php` compares per-role and optional batch providers in a fresh PHP process for each 1-, 10-, and 100-role case, performs 500 warmups and 5,000 measured decisions, and reports median/p95 latency and exact permission-provider call counts. The bundled adapters are in memory; this demonstrates call-count reduction and library overhead, not database latency. Peak-memory delta includes the sample array and benchmark harness; it is not a per-request allocation claim.
+CI runs PHP 8.1–8.5 on Ubuntu and Windows, package checks, the integration demo, and Code Audit. `benchmarks/run.php` compares per-role and optional batch providers in a fresh PHP process for each 1-, 10-, and 100-role case, performs 500 warmups and 5,000 measured decisions, and reports median/p95 latency and exact permission-provider call counts. The bundled adapters are in memory; this demonstrates call-count reduction and library overhead, not database latency. The peak-memory column is the peak growth over the measured loop with the sample array preallocated; PHP 8.2+ resets the peak first, while on PHP 8.1 it is only an upper bound. It is not a per-request allocation claim.
 
 See [API contracts](docs/API.md), [integration guide](docs/INTEGRATION.md), [architecture](ARCHITECTURE.md), [threat model](THREAT-MODEL.md), [agent guide](docs/AI.md), and [CHANGELOG](CHANGELOG.md).

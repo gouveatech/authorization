@@ -32,4 +32,11 @@ GT-FRAMEWORK-007-FIX-001 candidate hardening:
 - Add strict tenant, resource handoff, HTTP response, batch provider, malformed output and provider failure adversarial coverage.
 - Compare per-role and batch provider calls in isolated, reproducible benchmarks.
 
+Final independent audit (GT-FRAMEWORK-007-REAUDIT-002) corrections, before any release:
+
+- Refuse a tenant membership provider in `SINGLE_TENANT` mode instead of silently ignoring it.
+- Tally votes with two flags and one counter instead of a vote list: same decisions and limits, about 10% faster at 10 and 100 roles in the bundled benchmark.
+- Benchmark peak-memory column now preallocates its samples, so it no longer reports the harness's own array as decision memory.
+- Correct the threat model: the 1,024-vote bound is shared by all sources of one decision, not applied per call.
+
 This is an audit candidate. It has no stable tag or Packagist release yet.

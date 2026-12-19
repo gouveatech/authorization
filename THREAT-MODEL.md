@@ -31,7 +31,7 @@
 | Forged value objects through `unserialize()` | A crafted payload cannot create a `GRANTED` decision, an unvalidated request/context/resource/principal, or an invalid role, permission, or tenant reference: blocked types throw, and the three opaque names re-run constructor validation when restored. |
 | Unbounded provider output | At most 512 role assignments, 512 effective roles, and 1,024 combined permission/policy votes per decision are read; anything larger is `UNAVAILABLE`, never truncated into a grant. |
 | Manager failure at the HTTP edge | The middleware wraps the manager call as well as the resolver: any `Throwable` becomes a generic 503 and the handler is not called. |
-| Resource exhaustion via assignment graphs | Role hierarchy, assigned roles, and effective role expansion are bounded to 512 roles; vote streams to 1,024 per call. Permission names, role names, context values, and identifiers have bounded formats and lengths. |
+| Resource exhaustion via assignment graphs | Role hierarchy, assigned roles, and effective role expansion are bounded to 512 roles; all permission and policy votes of one decision share a 1,024-vote budget. Permission names, role names, context values, and identifiers have bounded formats and lengths. |
 
 ## Residual risks and consumer responsibilities
 
@@ -40,7 +40,7 @@
 - The application must place Authentication middleware before authorization middleware on protected routes and protect unsafe routes from CSRF where applicable.
 - Audit hooks are application code. Their failure turns a grant into `UNAVAILABLE`; the consumer must deliver logs to a restricted sink without attaching request objects or secrets.
 - Permission assignments are not transactionally locked by this library. Consumers with concurrent policy changes must implement atomic storage semantics appropriate to their operation.
-- **Single-tenant mode is an application assertion.** `SINGLE_TENANT` intentionally does not call a membership provider. A multitenant consumer must choose strict mode and supply both a trusted tenant context and authoritative membership adapter.
+- **Single-tenant mode is an application assertion.** `SINGLE_TENANT` intentionally does not call a membership provider, and the constructor refuses one so that a configured provider can never be silently ignored. A multitenant consumer must choose strict mode and supply both a trusted tenant context and authoritative membership adapter.
 - **Resource-less operations have no target object boundary.** Strict mode still proves caller membership in the context tenant. Collection providers and policies must scope their operation to that trusted tenant. For intentionally shared objects, explicit global scope skips only the target comparison and still requires strict membership and permission.
 - **Authorized-resource handoff does not eliminate TOCTOU.** Middleware replaces untrusted/stale request attributes with the exact authorized resource object. It cannot freeze or lock underlying persistence. A concurrent ownership, tenant or status change may make an object stale. Consumers must use a transaction covering lookup, decision and mutation, appropriate locks, or revalidation in the write transaction where required.
 - **Only `isGranted()` is a positive predicate.** The ambiguous `isDenied()` method was removed from this unreleased candidate; inspect the explicit `outcome` enum to distinguish `DENIED` and `UNAVAILABLE`.

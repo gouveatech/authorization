@@ -138,20 +138,23 @@ for ($warmup = 0; $warmup < $warmups; $warmup++) {
     $manager->decide($request);
 }
 
+$samples = array_fill(0, $iterations, 0);
+if (function_exists('memory_reset_peak_usage')) {
+    memory_reset_peak_usage();
+}
 $memoryBefore = memory_get_peak_usage(false);
-$samples = [];
 for ($iteration = 0; $iteration < $iterations; $iteration++) {
     $started = hrtime(true);
     $decision = $manager->decide($request);
-    $samples[] = hrtime(true) - $started;
+    $samples[$iteration] = hrtime(true) - $started;
     if (!$decision->isGranted()) {
         throw new RuntimeException('Benchmark expected an explicit grant.');
     }
 }
+$memoryDelta = max(0, memory_get_peak_usage(false) - $memoryBefore) / 1024;
 sort($samples, SORT_NUMERIC);
 $median = $samples[(int) floor(($iterations - 1) * 0.50)] / 1000;
 $p95 = $samples[(int) floor(($iterations - 1) * 0.95)] / 1000;
-$memoryDelta = max(0, memory_get_peak_usage(false) - $memoryBefore) / 1024;
 $decisions = $iterations + $warmups;
 $callsPerDecision = $provider->calls / $decisions;
 printf(

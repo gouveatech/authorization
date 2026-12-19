@@ -50,6 +50,9 @@ final class AuthorizationManager implements AuthorizationManagerInterface
         if ($tenantMode === AuthorizationTenantMode::STRICT_MULTITENANT && $tenantMembershipProvider === null) {
             throw new InvalidArgumentException('Strict multitenant mode requires a tenant membership provider.');
         }
+        if ($tenantMode === AuthorizationTenantMode::SINGLE_TENANT && $tenantMembershipProvider !== null) {
+            throw new InvalidArgumentException('A tenant membership provider is only used in strict multitenant mode; refusing a silent no-op.');
+        }
 
         $validatedPolicies = [];
         foreach ($policies as $policy) {
@@ -124,13 +127,12 @@ final class AuthorizationManager implements AuthorizationManagerInterface
             }
         }
 
-        $votes = [];
-        $voteCount = 0;
+        $tally = new VoteTally();
         $this->collectVotes($this->permissionAssignments->directVotesFor(
             $request->principal,
             $request->permission,
             $request->context,
-        ), $votes, $voteCount);
+        ), $tally);
 
         $roles = $this->roleAssignments->rolesFor($request->principal, $request->context);
         $effectiveRoles = $this->roleHierarchy->effectiveRoles($roles);
@@ -141,7 +143,7 @@ final class AuthorizationManager implements AuthorizationManagerInterface
                     $request->principal,
                     $request->permission,
                     $request->context,
-                ), $votes, $voteCount);
+                ), $tally);
             } else {
                 foreach ($effectiveRoles as $role) {
                     $this->collectVotes($this->permissionAssignments->roleVotesFor(
@@ -149,7 +151,7 @@ final class AuthorizationManager implements AuthorizationManagerInterface
                         $request->principal,
                         $request->permission,
                         $request->context,
-                    ), $votes, $voteCount);
+                    ), $tally);
                 }
             }
         }
@@ -163,49 +165,38 @@ final class AuthorizationManager implements AuthorizationManagerInterface
                 throw new UnexpectedValueException('An authorization policy returned an invalid name.');
             }
             $ruleNames[] = $ruleName;
-            $this->appendVote($policy->vote($request), $votes, $voteCount);
+            $this->appendVote($policy->vote($request), $tally);
         }
 
-        foreach ($votes as $vote) {
-            if ($vote === AuthorizationVote::DENY) {
-                return AuthorizationDecision::denied('explicit_denial');
-            }
-        }
-        foreach ($votes as $vote) {
-            if ($vote === AuthorizationVote::GRANT) {
-                return AuthorizationDecision::granted();
-            }
+        if ($tally->denied) {
+            return AuthorizationDecision::denied('explicit_denial');
         }
 
-        return AuthorizationDecision::denied('default_deny');
+        return $tally->granted
+            ? AuthorizationDecision::granted()
+            : AuthorizationDecision::denied('default_deny');
     }
 
-    /**
-     * @param iterable<mixed> $source
-     * @param list<AuthorizationVote> $votes
-     */
-    private function collectVotes(iterable $source, array &$votes, int &$voteCount): void
+    /** @param iterable<mixed> $source */
+    private function collectVotes(iterable $source, VoteTally $tally): void
     {
         foreach ($source as $vote) {
-            $this->appendVote($vote, $votes, $voteCount);
+            $this->appendVote($vote, $tally);
         }
     }
 
-    /** @param list<AuthorizationVote> $votes */
-    private function appendVote(mixed $vote, array &$votes, int &$voteCount): void
+    private function appendVote(mixed $vote, VoteTally $tally): void
     {
-        if (++$voteCount > self::MAX_VOTES_PER_DECISION) {
+        if (++$tally->count > self::MAX_VOTES_PER_DECISION) {
             throw new UnexpectedValueException('Authorization sources returned too many votes.');
         }
-        $votes[] = $this->requireVote($vote);
-    }
-
-    private function requireVote(mixed $vote): AuthorizationVote
-    {
         if (!$vote instanceof AuthorizationVote) {
             throw new UnexpectedValueException('An authorization provider returned an invalid vote.');
         }
-
-        return $vote;
+        if ($vote === AuthorizationVote::DENY) {
+            $tally->denied = true;
+        } elseif ($vote === AuthorizationVote::GRANT) {
+            $tally->granted = true;
+        }
     }
 }
