@@ -1,0 +1,78 @@
+{
+  "name": "gouveatech/authorization",
+  "description": "Fail-closed authorization policies, RBAC, resource ownership and PSR-15 middleware for the GouveaTech PHP Framework.",
+  "type": "library",
+  "license": "MIT",
+  "keywords": ["authorization", "rbac", "policy", "permissions", "psr-15", "tenant", "security"],
+  "homepage": "https://github.com/gouveatech/authorization",
+  "authors": [
+    {
+      "name": "Angelo Gouvea",
+      "homepage": "https://github.com/gouveatech"
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/gouveatech/authorization/issues",
+    "source": "https://github.com/gouveatech/authorization",
+    "security": "https://github.com/gouveatech/authorization/security/policy"
+  },
+  "require": {
+    "php": ">=8.1 <8.6",
+    "gouveatech/authentication": "^0.1.0",
+    "psr/http-factory": "^1.1",
+    "psr/http-message": "^2.0",
+    "psr/http-server-handler": "^1.0",
+    "psr/http-server-middleware": "^1.0"
+  },
+  "require-dev": {
+    "gouveatech/core": "^0.1.0",
+    "gouveatech/http": "^0.1.0",
+    "gouveatech/multitenant": "^0.1.0",
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^10.5"
+  },
+  "suggest": {
+    "gouveatech/core": "^0.1.0 for the optional Core service-provider integration",
+    "gouveatech/multitenant": "^0.1.0 for type-safe tenant ID adapters and cross-tenant policy integration"
+  },
+  "autoload": {
+    "psr-4": {
+      "GouveaTech\\Authorization\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "GouveaTech\\Authorization\\Tests\\": "tests/"
+    },
+    "classmap": [
+      "tests/Support/AuthorizationDoubles.php"
+    ]
+  },
+  "scripts": {
+    "validate-metadata": "composer validate --strict",
+    "lint": "php scripts/lint.php",
+    "test": "phpunit --configuration phpunit.xml.dist",
+    "analyse": "phpstan analyse --no-progress --memory-limit=1G",
+    "security-audit": "composer audit --locked",
+    "check": [
+      "@validate-metadata",
+      "@lint",
+      "@test",
+      "@analyse",
+      "@security-audit",
+      "@demo"
+    ],
+    "demo": "php examples/demo.php",
+    "benchmark": "php benchmarks/run.php"
+  },
+  "config": {
+    "sort-packages": true,
+    "allow-plugins": {},
+    "platform-check": true,
+    "platform": {
+      "php": "8.1.0"
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
