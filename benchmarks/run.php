@@ -108,11 +108,14 @@ final class BenchmarkBatchPermissionCalls extends BenchmarkPermissionCalls imple
         AuthorizationPrincipal $principal,
         PermissionName $permission,
         AuthorizationContext $context,
-    ): iterable {
+    ): array {
         $this->calls++;
+        $answer = [];
         foreach ($roles as $role) {
-            yield from $this->voteForRole($role, $permission);
+            $answer[$role->value] = $this->voteForRole($role, $permission);
         }
+
+        return $answer;
     }
 }
 

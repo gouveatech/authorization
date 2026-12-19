@@ -39,4 +39,8 @@ Final independent audit (GT-FRAMEWORK-007-REAUDIT-002) corrections, before any r
 - Benchmark peak-memory column now preallocates its samples, so it no longer reports the harness's own array as decision memory.
 - Correct the threat model: the 1,024-vote bound is shared by all sources of one decision, not applied per call.
 
+Final check (GT-FRAMEWORK-007-FINAL-CHECK):
+
+- Batch contract now returns one entry per requested role keyed by role name; omitted, extra or non-iterable entries make the decision `UNAVAILABLE`, so an accidentally incomplete answer can no longer look like "no votes". Resolution stays one provider call.
+
 This is an audit candidate. It has no stable tag or Packagist release yet.

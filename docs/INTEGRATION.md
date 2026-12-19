@@ -34,7 +34,7 @@ Implement `RoleAssignmentProviderInterface` to load roles for `(subject, identif
 
 The library does not define tables. A consumer might map `users` to roles and `role_permissions`, but table names, delegated-role rules, transaction boundaries, and policy administration remain application decisions. Invalidate any consumer cache when assignments are revoked.
 
-For external persistence, implement `BatchPermissionAssignmentProviderInterface` alongside the normal permission provider to resolve the effective role set in one query/service call. Return all applicable votes so the manager can preserve deny-overrides. If omitted, the manager calls `roleVotesFor()` once per effective role, which is suitable for in-memory or naturally cheap providers. Both paths are bounded to 1,024 combined votes per decision and 512 effective roles.
+For external persistence, implement `BatchPermissionAssignmentProviderInterface` alongside the normal permission provider to resolve the effective role set in one query/service call. Return one entry per requested role, keyed by the role name, with an empty list for a role that legitimately has no votes, and include every DENY. The manager rejects an answer that omits a requested role or adds an unrequested one as `UNAVAILABLE`, which catches accidental omissions without N+1 queries. It cannot detect a trusted adapter that returns wrong votes for a role it did cover. If omitted, the manager calls `roleVotesFor()` once per effective role, which is suitable for in-memory or naturally cheap providers. Both paths are bounded to 1,024 combined votes per decision and 512 effective roles.
 
 ## Policies and gates
 

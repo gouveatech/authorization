@@ -19,6 +19,7 @@ use GouveaTech\Authorization\Decision\AuthorizationVote;
 use GouveaTech\Authorization\Policy\TenantBoundaryPolicy;
 use GouveaTech\Authorization\Request\AuthorizationRequest;
 use GouveaTech\Authorization\Role\RoleHierarchy;
+use GouveaTech\Authorization\Role\RoleName;
 use InvalidArgumentException;
 use Throwable;
 use UnexpectedValueException;
@@ -138,12 +139,12 @@ final class AuthorizationManager implements AuthorizationManagerInterface
         $effectiveRoles = $this->roleHierarchy->effectiveRoles($roles);
         if ($effectiveRoles !== []) {
             if ($this->permissionAssignments instanceof BatchPermissionAssignmentProviderInterface) {
-                $this->collectVotes($this->permissionAssignments->roleVotesForRoles(
+                $this->collectCoveredBatch($this->permissionAssignments->roleVotesForRoles(
                     $effectiveRoles,
                     $request->principal,
                     $request->permission,
                     $request->context,
-                ), $tally);
+                ), $effectiveRoles, $tally);
             } else {
                 foreach ($effectiveRoles as $role) {
                     $this->collectVotes($this->permissionAssignments->roleVotesFor(
@@ -175,6 +176,25 @@ final class AuthorizationManager implements AuthorizationManagerInterface
         return $tally->granted
             ? AuthorizationDecision::granted()
             : AuthorizationDecision::denied('default_deny');
+    }
+
+    /**
+     * The batch provider must answer for every requested role, with an empty list for a legitimate "no votes".
+     * A missing or unrequested role means the answer is incomplete, which is UNAVAILABLE and never a partial verdict.
+     *
+     * @param list<RoleName> $requested
+     */
+    private function collectCoveredBatch(mixed $answer, array $requested, VoteTally $tally): void
+    {
+        if (!is_array($answer) || count($answer) !== count($requested)) {
+            throw new UnexpectedValueException('The batch provider did not cover exactly the requested roles.');
+        }
+        foreach ($requested as $role) {
+            if (!array_key_exists($role->value, $answer) || !is_iterable($answer[$role->value])) {
+                throw new UnexpectedValueException('The batch provider did not cover exactly the requested roles.');
+            }
+            $this->collectVotes($answer[$role->value], $tally);
+        }
     }
 
     /** @param iterable<mixed> $source */

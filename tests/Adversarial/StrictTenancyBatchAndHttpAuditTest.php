@@ -316,12 +316,12 @@ final class StrictTenancyBatchAndHttpAuditTest extends TestCase
         yield 'direct grant, role abstain' => [[$grant], [$abstain]];
     }
 
-    /** @param iterable<mixed> $batchOutput */
+    /** @param array<mixed> $batchOutput */
     #[DataProvider('malformedBatchOutputs')]
-    public function testMalformedBatchOutputIsUnavailableAndNeverGrants(iterable $batchOutput): void
+    public function testMalformedOrIncompleteBatchOutputIsUnavailableAndNeverGrants(array $batchOutput): void
     {
         $permissions = new RecordingBatchPermissions([], [], $batchOutput);
-        $manager = new AuthorizationManager(new CountingRoles('editor'), $permissions, AuthorizationTenantMode::SINGLE_TENANT);
+        $manager = new AuthorizationManager(new CountingRoles('editor', 'viewer'), $permissions, AuthorizationTenantMode::SINGLE_TENANT);
 
         $decision = $manager->decide($this->request());
 
@@ -329,18 +329,49 @@ final class StrictTenancyBatchAndHttpAuditTest extends TestCase
         $this->assertSame('authorization_provider_failure', $decision->reasonCode);
     }
 
-    /** @return iterable<string, array{iterable<mixed>}> */
+    /** @return iterable<string, array{array<mixed>}> */
     public static function malformedBatchOutputs(): iterable
     {
-        yield 'grant followed by a string' => [[AuthorizationVote::GRANT, 'GRANT']];
-        yield 'nested list of votes' => [[[AuthorizationVote::GRANT]]];
-        yield 'null entry' => [[AuthorizationVote::GRANT, null]];
-        yield 'boolean true' => [[true]];
-        yield 'a foreign enum' => [[AuthorizationOutcome::GRANTED]];
-        yield 'grant then exception' => [(static function (): \Generator {
+        $grant = AuthorizationVote::GRANT;
+        yield 'empty answer' => [[]];
+        yield 'one requested role omitted' => [['editor' => [$grant]]];
+        yield 'omitted role hides a deny' => [['viewer' => [$grant]]];
+        yield 'unrequested extra role' => [['editor' => [$grant], 'viewer' => [], 'admin' => []]];
+        yield 'right count, wrong role' => [['editor' => [$grant], 'admin' => []]];
+        yield 'positional list instead of a map' => [[[$grant], []]];
+        yield 'entry is not iterable' => [['editor' => $grant, 'viewer' => []]];
+        yield 'null entry' => [['editor' => null, 'viewer' => []]];
+        yield 'grant followed by a string' => [['editor' => [$grant, 'GRANT'], 'viewer' => []]];
+        yield 'nested list of votes' => [['editor' => [[$grant]], 'viewer' => []]];
+        yield 'boolean vote' => [['editor' => [true], 'viewer' => []]];
+        yield 'a foreign enum' => [['editor' => [AuthorizationOutcome::GRANTED], 'viewer' => []]];
+        yield 'grant then exception' => [['editor' => (static function (): \Generator {
             yield AuthorizationVote::GRANT;
             throw new RuntimeException('batch backend down');
-        })()];
+        })(), 'viewer' => []]];
+    }
+
+    public function testCompleteAnswerWithLegitimatelyEmptyRolesIsAcceptedAndAbstentionStillDenies(): void
+    {
+        $permissions = new RecordingBatchPermissions([], [], ['editor' => [], 'viewer' => []]);
+        $manager = new AuthorizationManager(new CountingRoles('editor', 'viewer'), $permissions, AuthorizationTenantMode::SINGLE_TENANT);
+
+        $decision = $manager->decide($this->request());
+
+        $this->assertSame(AuthorizationOutcome::DENIED, $decision->outcome);
+        $this->assertSame('default_deny', $decision->reasonCode);
+    }
+
+    public function testDenyOnAnyCoveredRoleOverridesGrantsOnTheOthers(): void
+    {
+        $permissions = new RecordingBatchPermissions([], [], [
+            'editor' => [AuthorizationVote::GRANT],
+            'viewer' => [AuthorizationVote::DENY],
+        ]);
+        $manager = new AuthorizationManager(new CountingRoles('editor', 'viewer'), $permissions, AuthorizationTenantMode::SINGLE_TENANT);
+
+        $this->assertSame('explicit_denial', $manager->decide($this->request())->reasonCode);
+        $this->assertSame(1, $permissions->batchCalls);
     }
 
     public function testVoteBudgetIsSharedByDirectBatchAndPolicyVotes(): void
@@ -363,10 +394,10 @@ final class StrictTenancyBatchAndHttpAuditTest extends TestCase
 
     public function testBatchDenyThatArrivesBeforeABackendFailureStillNeverBecomesAGrantOrAPartialDenial(): void
     {
-        $permissions = new RecordingBatchPermissions([], [], (static function (): \Generator {
+        $permissions = new RecordingBatchPermissions([], [], ['editor' => (static function (): \Generator {
             yield AuthorizationVote::DENY;
             throw new RuntimeException('partial result');
-        })());
+        })()]);
         $manager = new AuthorizationManager(new CountingRoles('editor'), $permissions, AuthorizationTenantMode::SINGLE_TENANT);
 
         $decision = $manager->decide($this->request());
@@ -386,10 +417,10 @@ final class StrictTenancyBatchAndHttpAuditTest extends TestCase
             {
                 throw new \LogicException('The batch port must be used.');
             }
-            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): array
             {
                 Fiber::suspend();
-                yield $principal->identifier === 'alice' ? AuthorizationVote::GRANT : AuthorizationVote::DENY;
+                return ['editor' => [$principal->identifier === 'alice' ? AuthorizationVote::GRANT : AuthorizationVote::DENY]];
             }
         };
         $manager = new AuthorizationManager(new CountingRoles('editor'), $provider, AuthorizationTenantMode::SINGLE_TENANT);
@@ -834,12 +865,12 @@ final class RecordingBatchPermissions implements PermissionAssignmentProviderInt
     /**
      * @param list<AuthorizationVote> $direct
      * @param list<AuthorizationVote> $batch
-     * @param iterable<mixed>|null $override raw output returned instead of $batch
+     * @param array<mixed>|null $override raw answer returned instead of the covered map built from $batch
      */
     public function __construct(
         private readonly array $direct = [],
         private readonly array $batch = [],
-        private readonly ?iterable $override = null,
+        private readonly ?array $override = null,
     ) {
     }
 
@@ -855,14 +886,25 @@ final class RecordingBatchPermissions implements PermissionAssignmentProviderInt
         return [];
     }
 
-    public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+    public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): array
     {
         $this->batchCalls++;
-        $this->receivedRoles[] = array_map(static fn (RoleName $role): string => $role->value, $roles);
+        $names = array_map(static fn (RoleName $role): string => $role->value, $roles);
+        $this->receivedRoles[] = $names;
 
-        /** @var iterable<AuthorizationVote> $output deliberately malformed by some data sets */
-        $output = $this->override ?? $this->batch;
+        if ($this->override !== null) {
+            /** @var array<string, iterable<AuthorizationVote>> $raw deliberately malformed by some data sets */
+            $raw = $this->override;
 
-        return $output;
+            return $raw;
+        }
+
+        $carrier = in_array('second', $names, true) ? 'second' : ($names[0] ?? '');
+        $answer = [];
+        foreach ($names as $name) {
+            $answer[$name] = $name === $carrier ? $this->batch : [];
+        }
+
+        return $answer;
     }
 }

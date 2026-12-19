@@ -14,18 +14,20 @@ use GouveaTech\Authorization\Role\RoleName;
 interface BatchPermissionAssignmentProviderInterface
 {
     /**
-     * Resolve the exact permission for all supplied effective roles in one provider operation.
-     * Return every applicable vote across the complete role set, including DENY votes; the manager applies
-     * the same deny-overrides rule as it does to per-role results. Implementations must constrain the lookup
-     * using the supplied principal, permission and trusted context.
+     * Resolve the exact permission for all supplied effective roles in one provider operation (no per-role query).
+     * Return one entry for EVERY supplied role, keyed by `RoleName::$value`; use an empty list when a role has no
+     * votes. Include DENY votes; the manager applies deny-overrides across all entries. A missing role, an extra
+     * key or a non-iterable entry marks the answer as incomplete and the decision becomes UNAVAILABLE.
+     * Coverage detects accidental omissions only; a trusted adapter that returns wrong votes is not detectable.
+     * Constrain the lookup with the supplied principal, permission and trusted context.
      *
      * @param list<RoleName> $roles
-     * @return iterable<AuthorizationVote>
+     * @return array<string, iterable<AuthorizationVote>>
      */
     public function roleVotesForRoles(
         array $roles,
         AuthorizationPrincipal $principal,
         PermissionName $permission,
         AuthorizationContext $context,
-    ): iterable;
+    ): array;
 }

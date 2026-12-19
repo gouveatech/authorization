@@ -16,7 +16,7 @@ All public classes use the `GouveaTech\Authorization\` namespace.
 
 - `Contract\RoleAssignmentProviderInterface::rolesFor()` loads assigned roles from trusted storage.
 - `Contract\PermissionAssignmentProviderInterface::directVotesFor()` and `roleVotesFor()` return explicit `AuthorizationVote` values for one exact permission and context.
-- Optional `Contract\BatchPermissionAssignmentProviderInterface::roleVotesForRoles()` resolves votes for all effective roles in one provider operation. The manager falls back to `roleVotesFor()` for simple providers. Batch providers must return every relevant vote; deny-overrides remains in force.
+- Optional `Contract\BatchPermissionAssignmentProviderInterface::roleVotesForRoles()` resolves votes for all effective roles in one provider operation. The manager falls back to `roleVotesFor()` for simple providers. Batch providers must return an array with one entry per requested role, keyed by `RoleName::$value` (empty list when a role has no votes), including every DENY; a missing, extra or non-iterable entry makes the decision `UNAVAILABLE`. Deny-overrides remains in force across all entries.
 - `Contract\TenantMembershipProviderInterface::belongsTo()` proves principal membership from authoritative state. A known non-member returns false; an inability to determine membership throws and becomes `UNAVAILABLE`.
 - `Role\RoleHierarchy` validates and expands optional child-to-parent inheritance.
 - `Contract\AuthorizationPolicyInterface` exposes `name()`, `supports()`, and `vote()`.

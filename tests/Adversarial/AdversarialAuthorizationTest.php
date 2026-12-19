@@ -676,10 +676,10 @@ final class AdversarialAuthorizationTest extends TestCase
                 $this->singleRoleCalls++;
                 return [AuthorizationVote::GRANT];
             }
-            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): array
             {
                 $this->batchCalls++;
-                return [AuthorizationVote::GRANT, AuthorizationVote::DENY];
+                return ['editor' => [AuthorizationVote::GRANT, AuthorizationVote::DENY], 'reviewer' => []];
             }
         };
         $manager = new AuthorizationManager(new FixedRoles('editor', 'reviewer'), $provider, AuthorizationTenantMode::SINGLE_TENANT);
@@ -701,7 +701,7 @@ final class AdversarialAuthorizationTest extends TestCase
             {
                 return [];
             }
-            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): array
             {
                 throw new RuntimeException('batch provider failure');
             }
