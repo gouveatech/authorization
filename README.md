@@ -18,7 +18,9 @@ The runtime dependencies are stable Packagist packages: `gouveatech/authenticati
 
 ## Decision model
 
-The application implements `RoleAssignmentProviderInterface` and `PermissionAssignmentProviderInterface` against its own storage. Every call receives an `AuthorizationPrincipal`, an exact `PermissionName`, and trusted `AuthorizationContext`; the package does not query a database or cache assignments. `AuthorizationPrincipal` is created from Authentication's `AuthenticatedIdentity` and contains no roles or permission claims.
+The application implements `RoleAssignmentProviderInterface` and `PermissionAssignmentProviderInterface` against its own storage. Every call receives an `AuthorizationPrincipal`, an exact `PermissionName`, and trusted `AuthorizationContext`; the package does not query a database or cache assignments. An optional `BatchPermissionAssignmentProviderInterface` resolves permissions for all effective roles in one provider call. `AuthorizationPrincipal` is created from Authentication's `AuthenticatedIdentity` and contains no roles or permission claims.
+
+Every manager requires an explicit tenant mode. Choose `SINGLE_TENANT` for a single-tenant application. Choose `STRICT_MULTITENANT` for tenant isolation; this requires a `TenantMembershipProviderInterface`, a trusted tenant on every request (including global and resource-less requests), and a positive authoritative membership result before permission providers run. A tenant ID in context is not membership proof. The library does not define a persistence schema.
 
 The engine evaluates direct permissions, all assigned and inherited roles, gates, and applicable policies. Its precedence is fixed:
 
@@ -51,16 +53,16 @@ $request = new AuthorizationRequest(
 
 $decision = $authorizationManager->decide($request);
 if (!$decision->isGranted()) {
-    // DENIED and UNAVAILABLE are both closed. HTTP middleware maps them to 403 and 503.
+    // DENIED and UNAVAILABLE are both closed. Inspect outcome for their distinct meanings.
     throw new RuntimeException('Invoice access was denied.');
 }
 ```
 
-The full runnable demo shows direct grants, role grants and inheritance, a gate, ownership, tenant isolation, Core registration, and a PSR-15 route: `php examples/demo.php`.
+The manager constructor also requires the tenant mode. In strict multitenant mode pass the membership adapter as its fourth argument; a missing tenant is `DENIED`, while membership-provider errors are `UNAVAILABLE`. The full runnable demo shows strict membership, role grants and inheritance, a global resource, a gate, ownership, tenant isolation, Core registration, and a PSR-15 route: `php examples/demo.php`.
 
 ## HTTP middleware
 
-Create one middleware instance for each protected route and its permission. It reads the identity attribute written by `AuthenticationMiddleware`, calls trusted context/resource resolvers, and invokes the handler only after an explicit grant. It returns generic `401`, `403`, or `503` responses with `Cache-Control: no-store`.
+Create one middleware instance for each protected route and its permission. It reads the identity attribute written by `AuthenticationMiddleware`, calls trusted context/resource resolvers, and invokes the handler only after an explicit grant. Denial returns 403 and unavailable authorization returns 503, both generic and `no-store`. A missing identity is delegated to a required responder: use `SessionLoginRedirectResponder` for cookie-session applications, or `WwwAuthenticateResponder` only when the application actually uses the configured HTTP authentication scheme.
 
 ```php
 use GouveaTech\Authorization\Http\AuthenticationAuthorizationRequestResolver;
@@ -76,12 +78,15 @@ $middleware = new AuthorizationMiddleware(
     new PermissionName('documents.update'),
     $psr17,
     $psr17,
+    new SessionLoginRedirectResponder($psr17, '/login'),
 );
 
 // Attach $middleware to the protected HTTP route: $route->middleware($middleware).
 ```
 
-The application-owned resource resolver must load the resource through trusted storage and apply tenant predicates before returning it. Never authorize an object based only on an ID from a URL, header, or form.
+The application-owned resource resolver must load the resource through trusted storage and apply tenant predicates before returning it. The middleware puts that exact `AuthorizationResource` on the handler request using `AuthorizationMiddleware::AUTHORIZED_RESOURCE_ATTRIBUTE`, replacing any earlier value. A handler should act on that object rather than resolving a client-selected ID again. This handoff does not stop concurrent persistence changes: when required, enclose resolution, decision, and mutation in a transaction, use suitable locks, or revalidate the resource and authorization in the write transaction.
+
+Mark intentionally shared resources with `AuthorizationResourceScope::GLOBAL`. Global scope skips only the resource-tenant comparison; strict mode still requires trusted caller-tenant context and verified caller membership, and a normal permission or policy grant is still required. Requests without a resource also require strict membership. Their role/permission providers and policies must scope collection or tenant-wide operations to the trusted context. Cross-tenant exceptions require an explicit application policy and clear only the target-tenant veto; they do not bypass caller membership or grant permission.
 
 ## Quality and benchmark
 
@@ -92,6 +97,6 @@ composer demo
 composer benchmark
 ```
 
-CI runs PHP 8.1–8.5 on Ubuntu and Windows, package checks, the integration demo, and Code Audit. `benchmarks/run.php` uses a fresh PHP process for each 1-, 10-, and 100-role case, performs 500 warmups and 5,000 measured decisions, and reports median and p95 latency. Peak-memory delta includes the sample array and benchmark harness; it is not a per-request allocation claim.
+CI runs PHP 8.1–8.5 on Ubuntu and Windows, package checks, the integration demo, and Code Audit. `benchmarks/run.php` compares per-role and optional batch providers in a fresh PHP process for each 1-, 10-, and 100-role case, performs 500 warmups and 5,000 measured decisions, and reports median/p95 latency and exact permission-provider call counts. The bundled adapters are in memory; this demonstrates call-count reduction and library overhead, not database latency. Peak-memory delta includes the sample array and benchmark harness; it is not a per-request allocation claim.
 
 See [API contracts](docs/API.md), [integration guide](docs/INTEGRATION.md), [architecture](ARCHITECTURE.md), [threat model](THREAT-MODEL.md), [agent guide](docs/AI.md), and [CHANGELOG](CHANGELOG.md).

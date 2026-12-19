@@ -8,10 +8,11 @@ use GouveaTech\Authorization\Contract\AuthorizationPolicyInterface;
 use GouveaTech\Authorization\Contract\CrossTenantAuthorizationInterface;
 use GouveaTech\Authorization\Decision\AuthorizationVote;
 use GouveaTech\Authorization\Request\AuthorizationRequest;
+use GouveaTech\Authorization\Request\AuthorizationResourceScope;
 
 /**
- * Mandatory tenant boundary veto. A matching tenant abstains; missing or mismatched context denies unless
- * an application-owned cross-tenant policy explicitly approves the exact request.
+ * Mandatory target-tenant veto for tenant-scoped resources. Global resources skip target comparison; a
+ * tenant mismatch denies unless an application-owned cross-tenant policy explicitly approves the request.
  */
 final class TenantBoundaryPolicy implements AuthorizationPolicyInterface
 {
@@ -30,12 +31,15 @@ final class TenantBoundaryPolicy implements AuthorizationPolicyInterface
     public function supports(AuthorizationRequest $request): bool
     {
         return $request->resource !== null
+            && $request->resource->scope === AuthorizationResourceScope::TENANT_SCOPED
             && ($request->resource->tenant !== null || $request->context->tenant !== null);
     }
 
     public function vote(AuthorizationRequest $request): AuthorizationVote
     {
-        if ($request->resource === null) {
+        if ($request->resource === null
+            || $request->resource->scope === AuthorizationResourceScope::GLOBAL
+        ) {
             return AuthorizationVote::ABSTAIN;
         }
 

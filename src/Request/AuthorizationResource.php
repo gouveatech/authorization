@@ -9,7 +9,7 @@ use GouveaTech\Authorization\Identity\PrincipalReference;
 use InvalidArgumentException;
 use LogicException;
 
-/** Metadata for a domain object already resolved by the application through a trusted, tenant-aware lookup. */
+/** Metadata for an application-resolved domain object; tenant-scoped resources must come from tenant-aware lookup. */
 final class AuthorizationResource
 {
     public function __construct(
@@ -18,12 +18,16 @@ final class AuthorizationResource
         public readonly ?PrincipalReference $owner = null,
         public readonly ?TenantReference $tenant = null,
         #[\SensitiveParameter] public readonly ?object $subject = null,
+        public readonly AuthorizationResourceScope $scope = AuthorizationResourceScope::TENANT_SCOPED,
     ) {
         if (preg_match('/\A[A-Za-z][A-Za-z0-9_.\\\\-]{0,127}\z/D', $type) !== 1) {
             throw new InvalidArgumentException('The authorization resource type is invalid.');
         }
         if ($identifier === '' || strlen($identifier) > 256 || preg_match('/[\x00-\x1f\x7f]/', $identifier) === 1) {
             throw new InvalidArgumentException('The authorization resource identifier is invalid.');
+        }
+        if ($scope === AuthorizationResourceScope::GLOBAL && $tenant !== null) {
+            throw new InvalidArgumentException('A global resource cannot carry a tenant ID.');
         }
     }
 

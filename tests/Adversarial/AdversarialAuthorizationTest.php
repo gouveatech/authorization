@@ -11,11 +11,13 @@ use GouveaTech\Authentication\Http\AuthenticationMiddleware;
 use GouveaTech\Authentication\Identity\AuthenticatedIdentity;
 use GouveaTech\Authorization\Audit\AuthorizationAuditEvent;
 use GouveaTech\Authorization\Authorization\AuthorizationManager;
+use GouveaTech\Authorization\Authorization\AuthorizationTenantMode;
 use GouveaTech\Authorization\Context\AuthorizationContext;
 use GouveaTech\Authorization\Context\TenantReference;
 use GouveaTech\Authorization\Contract\AuthorizationAuditHookInterface;
 use GouveaTech\Authorization\Contract\AuthorizationManagerInterface;
 use GouveaTech\Authorization\Contract\AuthorizationPolicyInterface;
+use GouveaTech\Authorization\Contract\BatchPermissionAssignmentProviderInterface;
 use GouveaTech\Authorization\Contract\CrossTenantAuthorizationInterface;
 use GouveaTech\Authorization\Contract\PermissionAssignmentProviderInterface;
 use GouveaTech\Authorization\Contract\RoleAssignmentProviderInterface;
@@ -25,6 +27,7 @@ use GouveaTech\Authorization\Decision\AuthorizationVote;
 use GouveaTech\Authorization\Exception\InvalidRoleHierarchyException;
 use GouveaTech\Authorization\Http\AuthenticationAuthorizationRequestResolver;
 use GouveaTech\Authorization\Http\AuthorizationMiddleware;
+use GouveaTech\Authorization\Http\SessionLoginRedirectResponder;
 use GouveaTech\Authorization\Identity\AuthorizationPrincipal;
 use GouveaTech\Authorization\Identity\PrincipalReference;
 use GouveaTech\Authorization\Permission\PermissionName;
@@ -32,6 +35,7 @@ use GouveaTech\Authorization\Policy\AuthorizationGate;
 use GouveaTech\Authorization\Policy\ResourceOwnershipPolicy;
 use GouveaTech\Authorization\Request\AuthorizationRequest;
 use GouveaTech\Authorization\Request\AuthorizationResource;
+use GouveaTech\Authorization\Request\AuthorizationResourceScope;
 use GouveaTech\Authorization\Role\RoleHierarchy;
 use GouveaTech\Authorization\Role\RoleName;
 use GouveaTech\Core\Container\Container;
@@ -154,12 +158,22 @@ final class AdversarialAuthorizationTest extends TestCase
         $permissions = $this->permissions(direct: static function (): array {
             throw new \DomainException('token=abc123');
         });
-        (new AuthorizationManager(new EmptyRoles(), $permissions, [], null, null, $hook))->decide($this->request());
+        (new AuthorizationManager(
+            new EmptyRoles(),
+            $permissions,
+            AuthorizationTenantMode::SINGLE_TENANT,
+            auditHook: $hook,
+        ))->decide($this->request());
         $this->assertNotNull($hook->event);
         $this->assertSame(\DomainException::class, $hook->event->failureType);
         $this->assertStringNotContainsString('abc123', var_export($hook->event, true));
 
-        $denied = new AuthorizationManager(new EmptyRoles(), $this->permissions(), [], null, null, $hook);
+        $denied = new AuthorizationManager(
+            new EmptyRoles(),
+            $this->permissions(),
+            AuthorizationTenantMode::SINGLE_TENANT,
+            auditHook: $hook,
+        );
         $denied->decide($this->request());
         $this->assertNull($hook->event->failureType);
     }
@@ -364,7 +378,7 @@ final class AdversarialAuthorizationTest extends TestCase
             }
         };
         $manager = $this->manager(new EmptyRoles(), $this->permissions(), [$policy]);
-        $this->assertTrue($manager->decide($this->request())->isDenied());
+        $this->assertSame(AuthorizationOutcome::DENIED, $manager->decide($this->request())->outcome);
         $policy->applies = true;
         $this->assertTrue($manager->decide($this->request())->isUnavailable());
     }
@@ -372,7 +386,12 @@ final class AdversarialAuthorizationTest extends TestCase
     public function testNonPolicyObjectsAreRejectedAtConstruction(): void
     {
         $this->expectException(\UnexpectedValueException::class);
-        new AuthorizationManager(new EmptyRoles(), $this->permissions(), [new \stdClass()]);
+        new AuthorizationManager(
+            new EmptyRoles(),
+            $this->permissions(),
+            AuthorizationTenantMode::SINGLE_TENANT,
+            policies: [new \stdClass()],
+        );
     }
 
     public function testOwnershipRequiresTheCompletePrincipalReference(): void
@@ -391,6 +410,42 @@ final class AdversarialAuthorizationTest extends TestCase
             $resource = new AuthorizationResource('document', 'd1', new PrincipalReference($subject, $identifier, $context));
             $this->assertSame($expected, $manager->allows($this->request(permission: 'documents.update', resource: $resource)), "$subject/$identifier/$context");
         }
+    }
+
+    public function testOwnershipReferenceIsBoundToTheRequestTenant(): void
+    {
+        $principal = new AuthorizationPrincipal('user', 'alice', 'app', 'v1');
+        $tenantA = new TenantReference('text', 'tenant-a');
+        $tenantB = new TenantReference('text', 'tenant-b');
+        $policy = new ResourceOwnershipPolicy([new PermissionName('documents.update')]);
+        $manager = $this->manager(new EmptyRoles(), $this->permissions(), [$policy]);
+
+        $sameTenantOwner = new AuthorizationResource(
+            'document',
+            'd1',
+            new PrincipalReference('user', 'alice', 'app', $tenantA),
+            $tenantA,
+        );
+        $otherTenantOwner = new AuthorizationResource(
+            'document',
+            'd1',
+            new PrincipalReference('user', 'alice', 'app', $tenantB),
+            $tenantA,
+        );
+        $context = new AuthorizationContext($tenantA);
+
+        $this->assertSame(AuthorizationOutcome::GRANTED, $manager->decide($this->request(
+            principal: $principal,
+            permission: 'documents.update',
+            context: $context,
+            resource: $sameTenantOwner,
+        ))->outcome);
+        $this->assertSame(AuthorizationOutcome::DENIED, $manager->decide($this->request(
+            principal: $principal,
+            permission: 'documents.update',
+            context: $context,
+            resource: $otherTenantOwner,
+        ))->outcome);
     }
 
     public function testRevokedPermissionDeniesEvenForTheOwner(): void
@@ -423,6 +478,237 @@ final class AdversarialAuthorizationTest extends TestCase
         $resource = new AuthorizationResource('document', 'd1', null, $resourceTenant);
         $request = $this->request(context: new AuthorizationContext($contextTenant), resource: $resource);
         $this->assertSame($allowed, $this->manager(new EmptyRoles(), $permissions)->allows($request));
+    }
+
+    public function testStrictMultitenancyRequiresTenantContextBeforeAnyPermissionLookup(): void
+    {
+        $membership = new \GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider();
+        $lookups = new Counter();
+        $permissions = $this->permissions(direct: static function () use ($lookups): array {
+            $lookups->count++;
+            return [AuthorizationVote::GRANT];
+        });
+        $manager = new AuthorizationManager(
+            new EmptyRoles(),
+            $permissions,
+            AuthorizationTenantMode::STRICT_MULTITENANT,
+            $membership,
+        );
+
+        $resource = new AuthorizationResource('catalog', 'global', scope: AuthorizationResourceScope::GLOBAL);
+        foreach ([null, $resource] as $optionalResource) {
+            $decision = $manager->decide($this->request(resource: $optionalResource));
+            $this->assertSame(AuthorizationOutcome::DENIED, $decision->outcome);
+            $this->assertSame('tenant_context_required', $decision->reasonCode);
+        }
+
+        $this->assertSame(0, $membership->calls);
+        $this->assertSame(0, $lookups->count);
+    }
+
+    public function testStrictMultitenancyRequiresMembershipProviderAtConstruction(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new AuthorizationManager(
+            new EmptyRoles(),
+            $this->permissions(),
+            AuthorizationTenantMode::STRICT_MULTITENANT,
+        );
+    }
+
+    public function testStrictMultitenancyDeniesPrincipalWithoutMembershipAndPrincipalInOtherTenant(): void
+    {
+        $principal = new AuthorizationPrincipal('user', 'alice', 'app', 'v1');
+        $tenantA = new TenantReference('text', 'tenant-a');
+        $tenantB = new TenantReference('text', 'tenant-b');
+        $membership = new \GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider();
+        $lookups = new Counter();
+        $permissions = $this->permissions(direct: static function () use ($lookups): array {
+            $lookups->count++;
+            return [AuthorizationVote::GRANT];
+        });
+        $manager = new AuthorizationManager(
+            new EmptyRoles(),
+            $permissions,
+            AuthorizationTenantMode::STRICT_MULTITENANT,
+            $membership,
+        );
+
+        $request = $this->request(
+            principal: $principal,
+            context: new AuthorizationContext($tenantA),
+        );
+
+        $decision = $manager->decide($request);
+        $this->assertSame(AuthorizationOutcome::DENIED, $decision->outcome);
+        $this->assertSame('tenant_membership_denied', $decision->reasonCode);
+
+        $membership->memberships[\GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider::key($principal, $tenantB)] = true;
+        $decision = $manager->decide($request);
+
+        $this->assertSame(AuthorizationOutcome::DENIED, $decision->outcome);
+        $this->assertSame('tenant_membership_denied', $decision->reasonCode);
+        $this->assertSame(2, $membership->calls);
+        $this->assertSame(0, $lookups->count);
+    }
+
+    public function testStrictMultitenancyAllowsGlobalAndResourceLessChecksOnlyAfterMembership(): void
+    {
+        $principal = new AuthorizationPrincipal('user', 'alice', 'app', 'v1');
+        $tenant = new TenantReference('text', 'tenant-a');
+        $membership = new \GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider();
+        $membership->memberships[\GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider::key($principal, $tenant)] = true;
+        $permissions = $this->permissions(direct: static fn (): array => [AuthorizationVote::GRANT]);
+        $manager = new AuthorizationManager(
+            new EmptyRoles(),
+            $permissions,
+            AuthorizationTenantMode::STRICT_MULTITENANT,
+            $membership,
+        );
+        $context = new AuthorizationContext($tenant);
+
+        $this->assertSame(AuthorizationOutcome::GRANTED, $manager->decide($this->request(
+            principal: $principal,
+            context: $context,
+            resource: new AuthorizationResource('catalog', 'countries', scope: AuthorizationResourceScope::GLOBAL),
+        ))->outcome);
+        $this->assertSame(AuthorizationOutcome::GRANTED, $manager->decide($this->request(
+            principal: $principal,
+            context: $context,
+        ))->outcome);
+        $this->assertSame('tenant_boundary_denied', $manager->decide($this->request(
+            principal: $principal,
+            context: $context,
+            resource: new AuthorizationResource('document', 'missing-tenant-metadata'),
+        ))->reasonCode);
+    }
+
+    public function testStrictCrossTenantExceptionStillRequiresContextMembershipAndPermission(): void
+    {
+        $principal = new AuthorizationPrincipal('user', 'alice', 'app', 'v1');
+        $contextTenant = new TenantReference('text', 'tenant-a');
+        $resourceTenant = new TenantReference('text', 'tenant-b');
+        $membership = new \GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider();
+        $membership->memberships[\GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider::key($principal, $contextTenant)] = true;
+        $crossTenant = new class implements CrossTenantAuthorizationInterface {
+            public function allows(AuthorizationRequest $request): bool
+            {
+                return true;
+            }
+        };
+        $request = $this->request(
+            principal: $principal,
+            context: new AuthorizationContext($contextTenant),
+            resource: new AuthorizationResource('document', 'd1', null, $resourceTenant),
+        );
+        $manager = new AuthorizationManager(
+            new EmptyRoles(),
+            $this->permissions(),
+            AuthorizationTenantMode::STRICT_MULTITENANT,
+            $membership,
+            crossTenantAuthorization: $crossTenant,
+        );
+        $this->assertSame(AuthorizationOutcome::DENIED, $manager->decide($request)->outcome);
+
+        $granting = new AuthorizationManager(
+            new EmptyRoles(),
+            $this->permissions(direct: static fn (): array => [AuthorizationVote::GRANT]),
+            AuthorizationTenantMode::STRICT_MULTITENANT,
+            $membership,
+            crossTenantAuthorization: $crossTenant,
+        );
+        $this->assertSame(AuthorizationOutcome::GRANTED, $granting->decide($request)->outcome);
+
+        $membership->memberships = [];
+        $this->assertSame('tenant_membership_denied', $granting->decide($request)->reasonCode);
+    }
+
+    public function testTenantMembershipProviderFailureIsUnavailable(): void
+    {
+        $membership = new \GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider();
+        $membership->fail = true;
+        $manager = new AuthorizationManager(
+            new EmptyRoles(),
+            $this->permissions(direct: static fn (): array => [AuthorizationVote::GRANT]),
+            AuthorizationTenantMode::STRICT_MULTITENANT,
+            $membership,
+        );
+        $decision = $manager->decide($this->request(context: new AuthorizationContext(new TenantReference('text', 'tenant-a'))));
+
+        $this->assertSame(AuthorizationOutcome::UNAVAILABLE, $decision->outcome);
+        $this->assertSame('authorization_provider_failure', $decision->reasonCode);
+    }
+
+    public function testGlobalResourceCannotCarryTenantMetadata(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new AuthorizationResource(
+            'catalog',
+            'countries',
+            tenant: new TenantReference('text', 'tenant-a'),
+            scope: AuthorizationResourceScope::GLOBAL,
+        );
+    }
+
+    public function testDecisionOutcomeKeepsDeniedAndUnavailableExplicitWithoutAmbiguousPredicate(): void
+    {
+        $denied = AuthorizationDecision::denied();
+        $unavailable = AuthorizationDecision::unavailable();
+
+        $this->assertSame(AuthorizationOutcome::DENIED, $denied->outcome);
+        $this->assertSame(AuthorizationOutcome::UNAVAILABLE, $unavailable->outcome);
+        $this->assertTrue($unavailable->isUnavailable());
+        $this->assertFalse($denied->isGranted());
+        $this->assertFalse($unavailable->isGranted());
+    }
+
+    public function testBatchPermissionProviderIsCalledOnceAndDenyStillOverridesGrant(): void
+    {
+        $provider = new class implements PermissionAssignmentProviderInterface, BatchPermissionAssignmentProviderInterface {
+            public int $singleRoleCalls = 0;
+            public int $batchCalls = 0;
+            public function directVotesFor(AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            {
+                return [];
+            }
+            public function roleVotesFor(RoleName $role, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            {
+                $this->singleRoleCalls++;
+                return [AuthorizationVote::GRANT];
+            }
+            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            {
+                $this->batchCalls++;
+                return [AuthorizationVote::GRANT, AuthorizationVote::DENY];
+            }
+        };
+        $manager = new AuthorizationManager(new FixedRoles('editor', 'reviewer'), $provider, AuthorizationTenantMode::SINGLE_TENANT);
+        $decision = $manager->decide($this->request());
+
+        $this->assertSame(AuthorizationOutcome::DENIED, $decision->outcome);
+        $this->assertSame(1, $provider->batchCalls);
+        $this->assertSame(0, $provider->singleRoleCalls);
+    }
+
+    public function testBatchProviderExceptionBecomesUnavailable(): void
+    {
+        $provider = new class implements PermissionAssignmentProviderInterface, BatchPermissionAssignmentProviderInterface {
+            public function directVotesFor(AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            {
+                return [];
+            }
+            public function roleVotesFor(RoleName $role, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            {
+                return [];
+            }
+            public function roleVotesForRoles(array $roles, AuthorizationPrincipal $principal, PermissionName $permission, AuthorizationContext $context): iterable
+            {
+                throw new RuntimeException('batch provider failure');
+            }
+        };
+        $decision = (new AuthorizationManager(new FixedRoles('editor'), $provider, AuthorizationTenantMode::SINGLE_TENANT))->decide($this->request());
+
+        $this->assertSame(AuthorizationOutcome::UNAVAILABLE, $decision->outcome);
     }
 
     public function testCrossTenantExceptionAloneNeverGrantsAndFailuresNeverGrant(): void
@@ -546,7 +832,12 @@ final class AdversarialAuthorizationTest extends TestCase
         $permissions = $this->permissions(direct: static function (): array {
             throw new RuntimeException('secret-token-123');
         });
-        $manager = new AuthorizationManager(new EmptyRoles(), $permissions, [], null, null, $hook);
+        $manager = new AuthorizationManager(
+            new EmptyRoles(),
+            $permissions,
+            AuthorizationTenantMode::SINGLE_TENANT,
+            auditHook: $hook,
+        );
         $manager->decide($this->request(principal: new AuthorizationPrincipal('user', 'secret-user', 'app', 'v1')));
         $this->assertCount(1, $hook->events);
         $this->assertSame('authorization_provider_failure', $hook->events[0]->reasonCode);
@@ -562,7 +853,12 @@ final class AdversarialAuthorizationTest extends TestCase
             }
         };
         $granting = $this->permissions(direct: static fn (): array => [AuthorizationVote::GRANT]);
-        $manager = new AuthorizationManager(new EmptyRoles(), $granting, [], null, null, $hook);
+        $manager = new AuthorizationManager(
+            new EmptyRoles(),
+            $granting,
+            AuthorizationTenantMode::SINGLE_TENANT,
+            auditHook: $hook,
+        );
         $this->assertTrue($manager->decide($this->request())->isUnavailable());
         $this->assertFalse($manager->allows($this->request()));
     }
@@ -603,7 +899,7 @@ final class AdversarialAuthorizationTest extends TestCase
         $request = (new ServerRequest('GET', '/admin?identifier=admin', [], null, '1.1', ['REMOTE_ADDR' => '203.0.113.9']))
             ->withAttribute(AuthenticatedIdentity::REQUEST_ATTRIBUTE, $spoofed);
         [$response, $handler] = $this->runMiddleware($granting, $request);
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(302, $response->getStatusCode());
         $this->assertFalse($handler->called);
     }
 
@@ -614,7 +910,7 @@ final class AdversarialAuthorizationTest extends TestCase
             ->withParsedBody(['identifier' => 'admin', 'tenant' => 'a'])
             ->withCookieParams(['identity' => 'admin']);
         [$response, $handler] = $this->runMiddleware($granting, $request);
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(302, $response->getStatusCode());
         $this->assertFalse($handler->called);
     }
 
@@ -627,7 +923,14 @@ final class AdversarialAuthorizationTest extends TestCase
             }
         };
         $factory = new Psr17Factory();
-        $middleware = new AuthorizationMiddleware($this->manager(new EmptyRoles(), $this->permissions()), $resolver, new PermissionName('documents.read'), $factory, $factory);
+        $middleware = new AuthorizationMiddleware(
+            $this->manager(new EmptyRoles(), $this->permissions()),
+            $resolver,
+            new PermissionName('documents.read'),
+            $factory,
+            $factory,
+            new SessionLoginRedirectResponder($factory, '/login'),
+        );
         $handler = new RecordingHandler($factory);
         $response = $middleware->process($this->identityRequest(), $handler);
         $this->assertSame(503, $response->getStatusCode());
@@ -653,7 +956,14 @@ final class AdversarialAuthorizationTest extends TestCase
 
         $build = function (AuthorizationVote $vote) use ($factory, $authentication): array {
             $manager = $this->manager(new EmptyRoles(), $this->permissions(direct: static fn (): array => [$vote]));
-            $authorization = new AuthorizationMiddleware($manager, new AuthenticationAuthorizationRequestResolver(), new PermissionName('documents.read'), $factory, $factory);
+            $authorization = new AuthorizationMiddleware(
+                $manager,
+                new AuthenticationAuthorizationRequestResolver(),
+                new PermissionName('documents.read'),
+                $factory,
+                $factory,
+                new SessionLoginRedirectResponder($factory, '/login'),
+            );
             $handler = new RecordingHandler($factory);
             $terminal = new class($authorization, $handler) implements RequestHandlerInterface {
                 public function __construct(private AuthorizationMiddleware $middleware, private RecordingHandler $next)
@@ -695,7 +1005,14 @@ final class AdversarialAuthorizationTest extends TestCase
         ?RoleHierarchy $hierarchy = null,
         ?CrossTenantAuthorizationInterface $crossTenant = null,
     ): AuthorizationManager {
-        return new AuthorizationManager($roles, $permissions, $policies, $hierarchy, $crossTenant);
+        return new AuthorizationManager(
+            $roles,
+            $permissions,
+            AuthorizationTenantMode::SINGLE_TENANT,
+            policies: $policies,
+            roleHierarchy: $hierarchy,
+            crossTenantAuthorization: $crossTenant,
+        );
     }
 
     private function request(
@@ -749,6 +1066,7 @@ final class AdversarialAuthorizationTest extends TestCase
             new PermissionName('documents.read'),
             $factory,
             $factory,
+            new SessionLoginRedirectResponder($factory, '/login'),
         );
         $handler = new RecordingHandler($factory);
         return [$middleware->process($request, $handler), $handler];

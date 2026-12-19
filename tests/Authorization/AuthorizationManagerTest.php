@@ -6,6 +6,7 @@ namespace GouveaTech\Authorization\Tests\Authorization;
 
 use Fiber;
 use GouveaTech\Authorization\Authorization\AuthorizationManager;
+use GouveaTech\Authorization\Authorization\AuthorizationTenantMode;
 use GouveaTech\Authorization\Context\AuthorizationContext;
 use GouveaTech\Authorization\Context\TenantReference;
 use GouveaTech\Authorization\Contract\AuthorizationPolicyInterface;
@@ -25,6 +26,7 @@ use GouveaTech\Authorization\Role\RoleHierarchy;
 use GouveaTech\Authorization\Role\RoleName;
 use GouveaTech\Authorization\Tests\Support\ArrayPermissionAssignments;
 use GouveaTech\Authorization\Tests\Support\ArrayRoleAssignments;
+use GouveaTech\Authorization\Tests\Support\ArrayTenantMembershipProvider;
 use GouveaTech\Authorization\Tests\Support\RecordingAuditHook;
 use PHPUnit\Framework\TestCase;
 
@@ -256,8 +258,19 @@ final class AuthorizationManagerTest extends TestCase
         ?RoleHierarchy $hierarchy = null,
         ?CrossTenantAuthorizationInterface $crossTenant = null,
         ?RecordingAuditHook $audit = null,
+        AuthorizationTenantMode $tenantMode = AuthorizationTenantMode::SINGLE_TENANT,
+        ?ArrayTenantMembershipProvider $tenantMembership = null,
     ): AuthorizationManager {
-        return new AuthorizationManager($roles, $permissions, $policies, $hierarchy, $crossTenant, $audit);
+        return new AuthorizationManager(
+            $roles,
+            $permissions,
+            $tenantMode,
+            $tenantMembership,
+            $policies,
+            $hierarchy,
+            $crossTenant,
+            $audit,
+        );
     }
 
     private function principal(string $identifier = 'alice', string $context = 'tenant:one'): AuthorizationPrincipal

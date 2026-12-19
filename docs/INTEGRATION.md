@@ -15,17 +15,26 @@ $middleware = new AuthorizationMiddleware(
     new PermissionName('projects.update'),
     $responseFactory,
     $streamFactory,
+    new SessionLoginRedirectResponder($responseFactory, '/login'),
 );
 $route->middleware($middleware);
 ```
 
-The resource resolver must query the resource with a tenant predicate, then return its authoritative owner and tenant metadata. When a tenant is present on either side, a missing or mismatched tenant on the other side is denied; when neither side has one, no tenant check runs, so a multi-tenant resolver must fail closed on its own. The middleware does not hand the authorized resource to the handler: use the same trusted lookup there or authorize again. Returning null for a route that requires a resource should leave the decision to the configured rules; `ResourceOwnershipPolicy` denies missing resources for its configured actions, and other resource-required actions should have an equivalent rule.
+The resource resolver must query the resource with a tenant predicate, then return its authoritative owner and tenant metadata. In `STRICT_MULTITENANT`, the manager requires context tenant and verifies principal membership for every request before consulting permission providers. The context resolver must still derive tenant from trusted application state. Membership errors become `UNAVAILABLE`; known non-members are `DENIED`. A context tenant alone is not proof of membership.
+
+`AuthorizationResource` defaults to `TENANT_SCOPED`. When either context or resource tenant is present, a missing or mismatched tenant on the other side is denied unless an explicit cross-tenant policy approves the exact request. Use `AuthorizationResourceScope::GLOBAL` for intentionally shared resources; it skips target-resource tenant comparison but still requires strict-mode caller membership and a permission grant. Resource-less operations also require membership in strict mode, and providers/policies must scope their collection work to the trusted context. In `SINGLE_TENANT`, no membership lookup is performed.
+
+On grant, the middleware replaces `AuthorizationMiddleware::AUTHORIZED_RESOURCE_ATTRIBUTE` with the exact `AuthorizationResource` returned by the resolver, or removes a preexisting value if no resource was resolved. The handler should use this object for its operation. This prevents a client or earlier middleware from substituting the request attribute, but does not freeze persistence or eliminate TOCTOU: if a resource may change concurrently, use a transaction spanning resolution, decision and mutation, lock the relevant row as appropriate, or revalidate the resource and authorization in the write transaction. The consumer chooses suitable transaction isolation and locking.
+
+The authorization middleware delegates missing-identity responses to a required `AuthenticationFailureResponderInterface`. For cookie sessions use `SessionLoginRedirectResponder` (302 to a validated local path, with no fictitious challenge). `WwwAuthenticateResponder` emits 401 plus `WWW-Authenticate` only for an explicitly configured actual HTTP scheme. A 403 is an authenticated denial; 503 means an authorization or integration dependency was unavailable. An earlier Authentication middleware can end the request before Authorization sees it, and owns that response.
 
 ## RBAC adapters
 
 Implement `RoleAssignmentProviderInterface` to load roles for `(subject, identifier, context)` and `AuthorizationContext`. Implement `PermissionAssignmentProviderInterface` to load direct and role votes for an exact permission. Map stored explicit revocations to `DENY`; duplicate conflicting grants and denials must preserve deny precedence. Use bound query values and parameterize every tenant/context filter.
 
 The library does not define tables. A consumer might map `users` to roles and `role_permissions`, but table names, delegated-role rules, transaction boundaries, and policy administration remain application decisions. Invalidate any consumer cache when assignments are revoked.
+
+For external persistence, implement `BatchPermissionAssignmentProviderInterface` alongside the normal permission provider to resolve the effective role set in one query/service call. Return all applicable votes so the manager can preserve deny-overrides. If omitted, the manager calls `roleVotesFor()` once per effective role, which is suitable for in-memory or naturally cheap providers. Both paths are bounded to 1,024 combined votes per decision and 512 effective roles.
 
 ## Policies and gates
 

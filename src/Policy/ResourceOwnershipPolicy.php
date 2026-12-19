@@ -51,7 +51,7 @@ final class ResourceOwnershipPolicy implements AuthorizationPolicyInterface
     public function vote(AuthorizationRequest $request): AuthorizationVote
     {
         $owner = $request->resource?->owner;
-        return $owner !== null && $owner->equals($request->principal->reference())
+        return $owner !== null && $owner->equals($request->principal->reference($request->context->tenant))
             ? AuthorizationVote::GRANT
             : AuthorizationVote::DENY;
     }

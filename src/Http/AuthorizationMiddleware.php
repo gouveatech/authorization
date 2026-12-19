@@ -6,6 +6,7 @@ namespace GouveaTech\Authorization\Http;
 
 use GouveaTech\Authorization\Contract\AuthorizationManagerInterface;
 use GouveaTech\Authorization\Contract\AuthorizationRequestResolverInterface;
+use GouveaTech\Authorization\Contract\AuthenticationFailureResponderInterface;
 use GouveaTech\Authorization\Decision\AuthorizationOutcome;
 use GouveaTech\Authorization\Permission\PermissionName;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -19,12 +20,16 @@ use Throwable;
 /** PSR-15 route middleware. Only an explicit grant reaches the next handler. */
 final class AuthorizationMiddleware implements MiddlewareInterface
 {
+    /** Trusted resource object authorized by this middleware; request input under this key is always replaced. */
+    public const AUTHORIZED_RESOURCE_ATTRIBUTE = 'gouveatech.authorization.authorized_resource';
+
     public function __construct(
         private readonly AuthorizationManagerInterface $manager,
         private readonly AuthorizationRequestResolverInterface $requestResolver,
         private readonly PermissionName $permission,
         private readonly ResponseFactoryInterface $responseFactory,
         private readonly StreamFactoryInterface $streamFactory,
+        private readonly AuthenticationFailureResponderInterface $authenticationFailureResponder,
     ) {
     }
 
@@ -37,7 +42,16 @@ final class AuthorizationMiddleware implements MiddlewareInterface
         }
 
         if ($authorizationRequest === null) {
-            return $this->errorResponse(401, 'Authentication is required.');
+            try {
+                $response = $this->authenticationFailureResponder->respond($request);
+                if ($response->getStatusCode() === 401 && trim($response->getHeaderLine('WWW-Authenticate')) === '') {
+                    return $this->errorResponse(503, 'Authentication is temporarily unavailable.');
+                }
+
+                return $response;
+            } catch (Throwable) {
+                return $this->errorResponse(503, 'Authentication is temporarily unavailable.');
+            }
         }
 
         try {
@@ -53,7 +67,11 @@ final class AuthorizationMiddleware implements MiddlewareInterface
             return $this->errorResponse(403, 'Access denied.');
         }
 
-        return $handler->handle($request);
+        $handlerRequest = $authorizationRequest->resource === null
+            ? $request->withoutAttribute(self::AUTHORIZED_RESOURCE_ATTRIBUTE)
+            : $request->withAttribute(self::AUTHORIZED_RESOURCE_ATTRIBUTE, $authorizationRequest->resource);
+
+        return $handler->handle($handlerRequest);
     }
 
     private function errorResponse(int $status, string $message): ResponseInterface

@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace GouveaTech\Authorization\Identity;
 
+use GouveaTech\Authorization\Context\TenantReference;
 use InvalidArgumentException;
 
-/** Stable owner identity. It intentionally excludes credentials and authorization assignments. */
+/** Stable owner identity, optionally tenant-bound when owner identifiers are tenant-local. */
 final class PrincipalReference
 {
     public function __construct(
         #[\SensitiveParameter] public readonly string $subject,
         #[\SensitiveParameter] public readonly string $identifier,
         #[\SensitiveParameter] public readonly string $context,
+        #[\SensitiveParameter] public readonly ?TenantReference $tenant = null,
     ) {
         if (preg_match('/\A[a-z][a-z0-9._-]{0,63}\z/D', $subject) !== 1) {
             throw new InvalidArgumentException('The principal subject is invalid.');
@@ -25,7 +27,9 @@ final class PrincipalReference
     {
         return hash_equals($this->subject, $other->subject)
             && hash_equals($this->identifier, $other->identifier)
-            && hash_equals($this->context, $other->context);
+            && hash_equals($this->context, $other->context)
+            && (($this->tenant === null && $other->tenant === null)
+                || ($this->tenant !== null && $other->tenant !== null && $this->tenant->equals($other->tenant)));
     }
 
     private static function validateValue(#[\SensitiveParameter] string $value, string $name, int $maxLength): void

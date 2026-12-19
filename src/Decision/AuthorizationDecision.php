@@ -38,11 +38,6 @@ final class AuthorizationDecision
         return $this->outcome === AuthorizationOutcome::GRANTED;
     }
 
-    public function isDenied(): bool
-    {
-        return $this->outcome === AuthorizationOutcome::DENIED;
-    }
-
     public function isUnavailable(): bool
     {
         return $this->outcome === AuthorizationOutcome::UNAVAILABLE;

@@ -19,6 +19,17 @@ Independent re-audit (GT-FRAMEWORK-007-REAUDIT-001) corrections, before any rele
 - Mark context attributes and correlation ID `#[\SensitiveParameter]`; cap integer tenant IDs at 128 digits like Multitenant.
 - Add the failing exception class (never message or trace) to the audit event as `failureType`.
 - Role expansion no longer revalidates every role or shifts the queue; 100-role decisions are about 30% faster in the bundled benchmark.
-- Clarify the tenant-boundary, `isDenied()`, and handler re-resolution limits in the documentation.
+- Clarify the tenant-boundary and handler re-resolution limits in the documentation.
+
+GT-FRAMEWORK-007-FIX-001 candidate hardening:
+
+- Require an explicit single-tenant or strict-multitenant mode. Strict mode requires trusted tenant context and an authoritative principal-membership provider for all requests.
+- Add explicit global-resource scope and retain tenant-boundary checks for tenant-owned resources and explicit cross-tenant policy.
+- Forward the exact resource authorized as a middleware request attribute, replacing any preexisting value; document persistence concurrency and TOCTOU limits.
+- Remove the ambiguous `AuthorizationDecision::isDenied()` predicate; preserve explicit outcome and unavailable inspection.
+- Require an authentication-failure responder; provide a session redirect and an explicit configured HTTP challenge responder.
+- Add an optional batch permission-provider port while retaining per-role providers; apply a combined 1,024-vote bound per decision.
+- Add strict tenant, resource handoff, HTTP response, batch provider, malformed output and provider failure adversarial coverage.
+- Compare per-role and batch provider calls in isolated, reproducible benchmarks.
 
 This is an audit candidate. It has no stable tag or Packagist release yet.

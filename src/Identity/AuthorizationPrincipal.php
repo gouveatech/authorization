@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace GouveaTech\Authorization\Identity;
 
 use GouveaTech\Authentication\Identity\AuthenticatedIdentity;
+use GouveaTech\Authorization\Context\TenantReference;
 use InvalidArgumentException;
 
 /** Immutable authorization view of an authenticated identity; roles and permissions are never trusted from it. */
@@ -29,9 +30,9 @@ final class AuthorizationPrincipal
         return new self($identity->subject, $identity->identifier, $identity->context, $identity->version);
     }
 
-    public function reference(): PrincipalReference
+    public function reference(?TenantReference $tenant = null): PrincipalReference
     {
-        return new PrincipalReference($this->subject, $this->identifier, $this->context);
+        return new PrincipalReference($this->subject, $this->identifier, $this->context, $tenant);
     }
 
     private static function validateValue(#[\SensitiveParameter] string $value, string $name, int $maxLength): void
