@@ -3,10 +3,10 @@
 Fail-closed authorization for the GouveaTech PHP Framework: individual permissions, role-based assignments, composable policies and gates, resource ownership, tenant boundaries, and PSR-15 route middleware.
 
 - PHP `>=8.1 <8.6`; Composer and PSR-4.
-- Uses the immutable identity from `gouveatech/authentication` `^0.1.0`; it never treats identity as proof of permission.
+- Uses the immutable identity from `gouveatech/authentication` `^0.1.1`; it never treats identity as proof of permission.
 - No database schema, persistence adapter, universal role catalog, or mutable current-user state.
 - Optional Core service-provider bridge and optional Multitenant ID adapter.
-- MIT license. `0.1.0` is a candidate pending independent audit; no tag or Packagist release is part of this mission.
+- MIT license. `v0.1.0` is the first stable release.
 
 ## Install
 
@@ -14,7 +14,7 @@ Fail-closed authorization for the GouveaTech PHP Framework: individual permissio
 composer require gouveatech/authorization:^0.1.0
 ```
 
-The runtime dependencies are stable Packagist packages: `gouveatech/authentication:^0.1.0` and the PSR-7/17/15 interfaces. The Core service-provider bridge and Multitenant tenant-ID adapter are optional integrations; both are exercised by the development suite, and Multitenant is installed by consumers only when they use its typed tenant IDs.
+The runtime dependencies are stable Packagist packages: `gouveatech/authentication:^0.1.1` and the PSR-7/17/15 interfaces. The Core service-provider bridge and Multitenant tenant-ID adapter are optional integrations; both are exercised by the development suite, and Multitenant is installed by consumers only when they use its typed tenant IDs.
 
 ## Decision model
 

@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "739a6ff72cc3233119d0805c18153dfa",
+    "content-hash": "3c7562b26ea815e03f63515a00fa0578",
     "packages": [
         {
             "name": "gouveatech/authentication",
-            "version": "v0.1.0",
+            "version": "v0.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/gouveatech/authentication.git",
-                "reference": "7c8694c113f2103db945d46a47a84f09cea687a9"
+                "reference": "07cb1325df421285873ee3696f4427ee2582ca00"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/gouveatech/authentication/zipball/7c8694c113f2103db945d46a47a84f09cea687a9",
-                "reference": "7c8694c113f2103db945d46a47a84f09cea687a9",
+                "url": "https://api.github.com/repos/gouveatech/authentication/zipball/07cb1325df421285873ee3696f4427ee2582ca00",
+                "reference": "07cb1325df421285873ee3696f4427ee2582ca00",
                 "shasum": ""
             },
             "require": {
@@ -65,7 +65,7 @@
                 "security": "https://github.com/gouveatech/authentication/security/policy",
                 "source": "https://github.com/gouveatech/authentication"
             },
-            "time": "2026-12-19T13:19:21+00:00"
+            "time": "2026-12-19T23:52:11+00:00"
         },
         {
             "name": "gouveatech/core",

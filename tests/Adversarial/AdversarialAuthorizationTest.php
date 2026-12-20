@@ -991,7 +991,11 @@ final class AdversarialAuthorizationTest extends TestCase
 
         [$authn, $terminal, $handler] = $build(AuthorizationVote::GRANT);
         $anonymous = (new ServerRequest('GET', '/documents'))->withAttribute(SessionManagerInterface::REQUEST_ATTRIBUTE, $session);
-        $this->assertSame(401, $authn->process($anonymous, $terminal)->getStatusCode());
+        $response = $authn->process($anonymous, $terminal);
+        $this->assertSame(303, $response->getStatusCode());
+        $this->assertSame('/login', $response->getHeaderLine('Location'));
+        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        $this->assertSame('', $response->getHeaderLine('WWW-Authenticate'));
         $this->assertFalse($handler->called);
     }
 

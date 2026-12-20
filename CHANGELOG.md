@@ -2,7 +2,9 @@
 
 All notable changes to this package are documented here.
 
-## 0.1.0 candidate
+## [0.1.0] - 2026-12-19
+
+- Requires `gouveatech/authentication` `^0.1.1` for the corrected HTTP authentication-failure behavior.
 
 - Add typed principal, permission, role, context, resource, vote, and decision contracts.
 - Add direct and role permission provider ports, validated role inheritance, gates, composable policies, and ownership checks.
@@ -21,7 +23,7 @@ Independent re-audit (GT-FRAMEWORK-007-REAUDIT-001) corrections, before any rele
 - Role expansion no longer revalidates every role or shifts the queue; 100-role decisions are about 30% faster in the bundled benchmark.
 - Clarify the tenant-boundary and handler re-resolution limits in the documentation.
 
-GT-FRAMEWORK-007-FIX-001 candidate hardening:
+GT-FRAMEWORK-007-FIX-001 hardening:
 
 - Require an explicit single-tenant or strict-multitenant mode. Strict mode requires trusted tenant context and an authoritative principal-membership provider for all requests.
 - Add explicit global-resource scope and retain tenant-boundary checks for tenant-owned resources and explicit cross-tenant policy.
@@ -32,7 +34,7 @@ GT-FRAMEWORK-007-FIX-001 candidate hardening:
 - Add strict tenant, resource handoff, HTTP response, batch provider, malformed output and provider failure adversarial coverage.
 - Compare per-role and batch provider calls in isolated, reproducible benchmarks.
 
-Final independent audit (GT-FRAMEWORK-007-REAUDIT-002) corrections, before any release:
+Final independent audit (GT-FRAMEWORK-007-REAUDIT-002) corrections:
 
 - Refuse a tenant membership provider in `SINGLE_TENANT` mode instead of silently ignoring it.
 - Tally votes with two flags and one counter instead of a vote list: same decisions and limits, about 10% faster at 10 and 100 roles in the bundled benchmark.
@@ -42,5 +44,3 @@ Final independent audit (GT-FRAMEWORK-007-REAUDIT-002) corrections, before any r
 Final check (GT-FRAMEWORK-007-FINAL-CHECK):
 
 - Batch contract now returns one entry per requested role keyed by role name; omitted, extra or non-iterable entries make the decision `UNAVAILABLE`, so an accidentally incomplete answer can no longer look like "no votes". Resolution stays one provider call.
-
-This is an audit candidate. It has no stable tag or Packagist release yet.

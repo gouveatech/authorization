@@ -692,7 +692,10 @@ final class StrictTenancyBatchAndHttpAuditTest extends TestCase
         );
 
         // The response here belongs to the upstream Authentication package; Authorization is never reached.
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(303, $response->getStatusCode());
+        $this->assertSame('/login', $response->getHeaderLine('Location'));
+        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        $this->assertSame('', $response->getHeaderLine('WWW-Authenticate'));
         $this->assertSame(0, $calls->count);
     }
 
