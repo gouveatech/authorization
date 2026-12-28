@@ -95,10 +95,15 @@ jobs:
               php -r '
                 $xml = simplexml_load_file($argv[1]);
                 $skipped = $xml === false ? [] : $xml->xpath("//testcase[skipped]");
-                $message = count($skipped) === 1 ? (string) $skipped[0]->skipped["message"] : "";
+                $name = count($skipped) === 1 ? (string) $skipped[0]["name"] : "";
+                $class = count($skipped) === 1 ? (string) $skipped[0]["classname"] : "";
+                $testSource = file_get_contents("tests/Adversarial/AdversarialAuthorizationTest.php");
                 if (count($skipped) !== 1
-                    || (string) $skipped[0]["name"] !== "testContextConstructionFailureDoesNotExposeAttributesInStackTrace"
-                    || !str_contains($message, "#[SensitiveParameter] exists from PHP 8.2.")) {
+                    || $name !== "testContextConstructionFailureDoesNotExposeAttributesInStackTrace"
+                    || $class !== "GouveaTech.Authorization.Tests.Adversarial.AdversarialAuthorizationTest"
+                    || $testSource === false
+                    || !str_contains($testSource, "if (PHP_VERSION_ID < 80200)")
+                    || !str_contains($testSource, "markTestSkipped('#[SensitiveParameter] exists from PHP 8.2.');")) {
                     fwrite(STDERR, "PHP 8.1 may skip only the SensitiveParameter trace test.\n");
                     exit(1);
                 }
