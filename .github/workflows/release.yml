@@ -2,7 +2,7 @@ name: Stable release
 
 on:
   push:
-    tags: ['v0.2.0']
+    tags: ['v0.2.0', 'v0.2.1']
 
 permissions:
   contents: read
@@ -35,16 +35,46 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$TAG" = 'v0.2.0'
-          base=11f29d93c99143d473e17d0188b1a8cc8f3b0044
+          case "$TAG" in
+            v0.2.0) base=11f29d93c99143d473e17d0188b1a8cc8f3b0044; kind=license ;;
+            v0.2.1) base=1fa75826f8550fd6d795c82653141a7f831a5744; kind=patch ;;
+            *) echo "Unsupported release tag: $TAG"; exit 1 ;;
+          esac
           ref="refs/verification/$TAG"
           git fetch --no-tags origin "+refs/tags/$TAG:$ref"
           test "$(git cat-file -t "$ref")" = tag
           commit="$(git rev-parse "$ref^{commit}")"
           git merge-base --is-ancestor "$base" "$commit"
           git merge-base --is-ancestor "$commit" origin/main
-          git diff --exit-code --stat "$base" "$commit" -- composer.lock src tests examples benchmarks phpunit.xml.dist phpstan.neon.dist
-          python3 - "$base" "$commit" <<'PY'
+          if [[ "$kind" == license ]]; then
+            git diff --exit-code --stat "$base" "$commit" -- composer.lock src tests examples benchmarks phpunit.xml.dist phpstan.neon.dist
+          else
+            python3 - "$base" "$commit" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          base, commit = sys.argv[1:]
+          allowed = {
+              "CHANGELOG.md",
+              ".github/workflows/release.yml",
+              "docs/RELEASE-NOTES-v0.2.1.md",
+              "examples/demo.php",
+              "tests/Examples/InstalledDemoTest.php",
+          }
+          changed = set(subprocess.check_output(["git", "diff", "--name-only", base, commit], text=True).splitlines())
+          if not changed or not changed <= allowed:
+              raise SystemExit(f"Unexpected patch release paths: {sorted(changed - allowed)}")
+          if not {"examples/demo.php", "tests/Examples/InstalledDemoTest.php"} <= changed:
+              raise SystemExit("The installed-demo fix and regression are both required.")
+          def manifest(ref: str) -> dict:
+              return json.loads(subprocess.check_output(["git", "show", f"{ref}:composer.json"], text=True))
+          if manifest(base) != manifest(commit):
+              raise SystemExit("A patch release may not change Composer metadata.")
+          PY
+          fi
+          if [[ "$kind" == license ]]; then
+            python3 - "$base" "$commit" <<'PY'
           import json
           import subprocess
           import sys
@@ -59,8 +89,9 @@ jobs:
           if old_license != "MIT" or new_license != "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)" or old != new:
               raise SystemExit("Only the approved Composer license expression may differ from the package metadata.")
           PY
-          git show "$commit:CHANGELOG.md" | grep -E '^## 0\.2\.0 — [0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null
-          git show "$commit:docs/RELEASE-NOTES-v0.2.0.md" > release-notes.md
+          fi
+          git show "$commit:CHANGELOG.md" | grep -E "^## ${TAG#v} — [0-9]{4}-[0-9]{2}-[0-9]{2}$" >/dev/null
+          git show "$commit:docs/RELEASE-NOTES-$TAG.md" > release-notes.md
           test -s release-notes.md
           green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=push" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
           test "$green" -ge 1
@@ -77,14 +108,14 @@ jobs:
           prefix="gouveatech-authorization-$TAG/"
           git archive --format=zip --prefix="$prefix" --output="$archive" "$COMMIT"
           sha256sum "$archive" > "$archive.sha256"
-          python3 - "$archive" "$prefix" <<'PY'
+          python3 - "$archive" "$prefix" "$TAG" <<'PY'
           import sys
           import zipfile
 
-          archive, prefix = sys.argv[1:]
+          archive, prefix, tag = sys.argv[1:]
           with zipfile.ZipFile(archive) as package:
               files = {name[len(prefix):] for name in package.namelist() if not name.endswith('/')}
-          required = {'LICENSE', 'composer.json', 'README.md', 'CHANGELOG.md', 'docs/RELEASE-NOTES-v0.2.0.md',
+          required = {'LICENSE', 'composer.json', 'README.md', 'CHANGELOG.md', f'docs/RELEASE-NOTES-{tag}.md',
                       'src/Authorization/AuthorizationManager.php', 'examples/demo.php'}
           missing = sorted(required - files)
           if missing:

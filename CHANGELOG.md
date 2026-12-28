@@ -2,6 +2,11 @@
 
 All notable changes to this package are documented here.
 
+## 0.2.1 — 2026-12-28
+
+- Fixes the distributed demo autoloader lookup when Authorization is installed by Composer; adds a regression that executes the demo from an installed-package layout.
+- Keeps the `0.2.0` source-available license terms; the runtime Authorization API and dependencies are unchanged.
+
 ## 0.2.0 — 2026-12-28
 
 - Applies the source-available terms combining MIT, Commons Clause 1.0 and GouveaTech Commercial Integration and Attribution Addendum 1.0.

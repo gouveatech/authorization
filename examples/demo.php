@@ -36,7 +36,24 @@ use Nyholm\Psr7\ServerRequest;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
-require dirname(__DIR__) . '/vendor/autoload.php';
+$autoloadCandidates = [
+    dirname(__DIR__, 3) . '/autoload.php',
+    dirname(__DIR__) . '/vendor/autoload.php',
+];
+
+$autoloadPath = null;
+foreach ($autoloadCandidates as $candidate) {
+    if (is_file($candidate)) {
+        $autoloadPath = $candidate;
+        break;
+    }
+}
+
+if ($autoloadPath === null) {
+    throw new RuntimeException('Composer autoload.php was not found for the Authorization demo.');
+}
+
+require $autoloadPath;
 
 function demoCheck(bool $condition, string $message): void
 {
