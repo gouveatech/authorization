@@ -1,0 +1,108 @@
+name: Published package regression
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  published-consumer:
+    name: Packagist 0.2.0 / PHP ${{ matrix.php }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    env:
+      RELEASE_SHA: 3c5bbe9cd94715488dc5553c78ce327e84c7b8c8
+    steps:
+      - name: Check out the release tag and its tests
+        uses: actions/checkout@v5
+        with:
+          ref: v0.2.0
+          path: release
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Install Authorization exclusively from Packagist
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir consumer
+          cp -R release/tests consumer/tests
+          cp release/phpunit.xml.dist consumer/
+          cat > consumer/composer.json <<'JSON'
+          {
+            "name": "gouveatech/authorization-published-regression",
+            "description": "Runs the release tests against Authorization installed from Packagist.",
+            "license": "MIT",
+            "type": "project",
+            "require": {"gouveatech/authorization": "0.2.0"},
+            "require-dev": {
+              "gouveatech/core": "^0.1.0",
+              "gouveatech/http": "^0.1.0",
+              "gouveatech/multitenant": "^0.1.0",
+              "nyholm/psr7": "^1.8",
+              "phpunit/phpunit": "^10.5"
+            },
+            "autoload-dev": {
+              "psr-4": {"GouveaTech\\Authorization\\Tests\\": "tests/"},
+              "classmap": ["tests/Support/AuthorizationDoubles.php"]
+            },
+            "minimum-stability": "stable",
+            "prefer-stable": true,
+            "config": {"preferred-install": "dist", "allow-plugins": {}}
+          }
+          JSON
+          cd consumer
+          composer update --no-interaction --no-progress --prefer-dist
+          composer validate --strict
+          composer audit --locked
+          php -r '$l = json_decode(file_get_contents("composer.lock"), true); foreach ($l["packages"] as $p) { if ($p["name"] === "gouveatech/authorization") { echo $p["version"], " ", $p["source"]["reference"], " ", $p["dist"]["reference"], PHP_EOL; exit($p["version"] === "v0.2.0" && $p["source"]["reference"] === getenv("RELEASE_SHA") && $p["dist"]["reference"] === getenv("RELEASE_SHA") ? 0 : 1); } } exit(1);'
+          php -r '$m = json_decode(file_get_contents("vendor/gouveatech/authorization/composer.json"), true); if (($m["license"] ?? null) !== "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)") { exit(1); } echo $m["license"], PHP_EOL;'
+          mkdir ../archive
+          git -C ../release archive --format=tar "$RELEASE_SHA" | tar -x -C ../archive
+          diff -r ../archive vendor/gouveatech/authorization
+
+      - name: Run release tests and the distributed demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd consumer
+          composer dump-autoload
+          vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-warning --fail-on-risky
+          php vendor/gouveatech/authorization/examples/demo.php
+          composer dump-autoload --classmap-authoritative
+          vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-warning --fail-on-risky
+          php vendor/gouveatech/authorization/examples/demo.php
+
+      - name: Verify installation with runtime dependencies only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd consumer
+          composer install --no-dev --no-interaction --no-progress --prefer-dist
+          ! composer show --name-only --no-ansi | grep -Eq 'phpunit|phpstan|gouveatech/(core|http|multitenant)'
+          php -r 'require "vendor/autoload.php"; if (!class_exists(\GouveaTech\Authorization\Authorization\AuthorizationManager::class)) { exit(1); } echo "runtime-only autoload passed", PHP_EOL;'
+          composer dump-autoload --classmap-authoritative
+          php -r 'require "vendor/autoload.php"; if (!class_exists(\GouveaTech\Authorization\Authorization\AuthorizationManager::class)) { exit(1); } echo "authoritative runtime-only autoload passed", PHP_EOL;'
+
+      - name: Preserve consumer evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: authorization-0.2.0-${{ matrix.os }}-php${{ matrix.php }}
+          path: consumer/composer.lock
+          if-no-files-found: warn
