@@ -2,7 +2,7 @@
   "name": "gouveatech/authorization",
   "description": "Fail-closed authorization policies, RBAC, resource ownership and PSR-15 middleware for the GouveaTech PHP Framework.",
   "type": "library",
-  "license": "MIT",
+  "license": "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)",
   "keywords": ["authorization", "rbac", "policy", "permissions", "psr-15", "tenant", "security"],
   "homepage": "https://github.com/gouveatech/authorization",
   "authors": [

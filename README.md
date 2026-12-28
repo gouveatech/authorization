@@ -6,15 +6,19 @@ Fail-closed authorization for the GouveaTech PHP Framework: individual permissio
 - Uses the immutable identity from `gouveatech/authentication` `^0.1.1`; it never treats identity as proof of permission.
 - No database schema, persistence adapter, universal role catalog, or mutable current-user state.
 - Optional Core service-provider bridge and optional Multitenant ID adapter.
-- MIT license. `v0.1.0` is the first stable release.
+- Source-available terms apply from `v0.2.0`; the published `v0.1.0` remains under its original MIT terms.
 
 ## Install
 
 ```sh
-composer require gouveatech/authorization:^0.1.0
+composer require gouveatech/authorization:^0.2.0
 ```
 
 The runtime dependencies are stable Packagist packages: `gouveatech/authentication:^0.1.1` and the PSR-7/17/15 interfaces. The Core service-provider bridge and Multitenant tenant-ID adapter are optional integrations; both are exercised by the development suite, and Multitenant is installed by consumers only when they use its typed tenant IDs.
+
+## License
+
+Authorization `0.2.0` is source-available under the combined MIT License, Commons Clause 1.0 and GouveaTech Commercial Integration and Attribution Addendum 1.0. Use, study, modification, and integration into independently functional commercial products and paid SaaS are permitted. Independent sale of Authorization itself or a substantially equivalent derivative remains restricted. Preserve the original copyright, license and attribution notices. The published `v0.1.0` remains under the MIT terms distributed with that version. This is not an Open Source license approved by the Open Source Initiative; see [LICENSE](LICENSE) for the complete terms.
 
 ## Decision model
 

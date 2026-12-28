@@ -2,6 +2,13 @@
 
 All notable changes to this package are documented here.
 
+## 0.2.0 — 2026-12-28
+
+- Applies the source-available terms combining MIT, Commons Clause 1.0 and GouveaTech Commercial Integration and Attribution Addendum 1.0.
+- Explicitly permits integration into independently functional commercial products and paid SaaS; selling Authorization itself or a substantially equivalent derivative remains restricted.
+- Preserves the published `v0.1.0` under the MIT terms distributed with that version.
+- No runtime code, public API, dependency, PHP requirement or behavior changed.
+
 ## [0.1.0] - 2026-12-19
 
 - Requires `gouveatech/authentication` `^0.1.1` for the corrected HTTP authentication-failure behavior.

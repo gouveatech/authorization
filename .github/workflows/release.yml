@@ -1,0 +1,106 @@
+name: Stable release
+
+on:
+  push:
+    tags: ['v0.2.0']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish or verify ${{ github.ref_name }}
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify annotated tag, unchanged runtime and successful CI
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$TAG" = 'v0.2.0'
+          base=11f29d93c99143d473e17d0188b1a8cc8f3b0044
+          ref="refs/verification/$TAG"
+          git fetch --no-tags origin "+refs/tags/$TAG:$ref"
+          test "$(git cat-file -t "$ref")" = tag
+          commit="$(git rev-parse "$ref^{commit}")"
+          git merge-base --is-ancestor "$base" "$commit"
+          git merge-base --is-ancestor "$commit" origin/main
+          git diff --exit-code --stat "$base" "$commit" -- composer.lock src tests examples benchmarks phpunit.xml.dist phpstan.neon.dist
+          python3 - "$base" "$commit" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          base, commit = sys.argv[1:]
+          def manifest(ref: str) -> dict:
+              return json.loads(subprocess.check_output(["git", "show", f"{ref}:composer.json"], text=True))
+          old = manifest(base)
+          new = manifest(commit)
+          old_license = old.pop("license", None)
+          new_license = new.pop("license", None)
+          if old_license != "MIT" or new_license != "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)" or old != new:
+              raise SystemExit("Only the approved Composer license expression may differ from the package metadata.")
+          PY
+          git show "$commit:CHANGELOG.md" | grep -E '^## 0\.2\.0 — [0-9]{4}-[0-9]{2}-[0-9]{2}$' >/dev/null
+          git show "$commit:docs/RELEASE-NOTES-v0.2.0.md" > release-notes.md
+          test -s release-notes.md
+          green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=push" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          test "$green" -ge 1
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Verified $TAG at $commit: license-only metadata change and $green successful CI run(s)."
+
+      - name: Build and inspect the distribution archive
+        shell: bash
+        env:
+          COMMIT: ${{ steps.verify.outputs.commit }}
+        run: |
+          set -euo pipefail
+          archive="gouveatech-authorization-$TAG.zip"
+          prefix="gouveatech-authorization-$TAG/"
+          git archive --format=zip --prefix="$prefix" --output="$archive" "$COMMIT"
+          sha256sum "$archive" > "$archive.sha256"
+          python3 - "$archive" "$prefix" <<'PY'
+          import sys
+          import zipfile
+
+          archive, prefix = sys.argv[1:]
+          with zipfile.ZipFile(archive) as package:
+              files = {name[len(prefix):] for name in package.namelist() if not name.endswith('/')}
+          required = {'LICENSE', 'composer.json', 'README.md', 'CHANGELOG.md', 'docs/RELEASE-NOTES-v0.2.0.md',
+                      'src/Authorization/AuthorizationManager.php', 'examples/demo.php'}
+          missing = sorted(required - files)
+          if missing:
+              raise SystemExit(f'Missing release files: {missing}')
+          print(f'{len(files)} distributed files verified')
+          PY
+
+      - name: Create the GitHub Release with GITHUB_TOKEN
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="gouveatech-authorization-$TAG.zip"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" >/dev/null 2> lookup.txt; then
+            echo "Release already exists; refusing to overwrite it."
+            exit 1
+          fi
+          grep -q 'HTTP 404' lookup.txt || { cat lookup.txt; exit 1; }
+          gh release create "$TAG" "$archive" "$archive.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "gouveatech/authorization $TAG" --notes-file release-notes.md
