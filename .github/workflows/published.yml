@@ -84,10 +84,32 @@ jobs:
           set -euo pipefail
           cd consumer
           composer dump-autoload
-          vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-warning --fail-on-risky
+          run_phpunit() {
+            local report="$1"
+            local args=(--configuration phpunit.xml.dist --fail-on-warning --fail-on-risky --display-skipped --log-junit "$report")
+            if [[ "${{ matrix.php }}" != "8.1" ]]; then
+              args+=(--fail-on-skipped)
+            fi
+            vendor/bin/phpunit "${args[@]}"
+            if [[ "${{ matrix.php }}" == "8.1" ]]; then
+              php -r '
+                $xml = simplexml_load_file($argv[1]);
+                $skipped = $xml === false ? [] : $xml->xpath("//testcase[skipped]");
+                $message = count($skipped) === 1 ? (string) $skipped[0]->skipped["message"] : "";
+                if (count($skipped) !== 1
+                    || (string) $skipped[0]["name"] !== "testContextConstructionFailureDoesNotExposeAttributesInStackTrace"
+                    || !str_contains($message, "#[SensitiveParameter] exists from PHP 8.2.")) {
+                    fwrite(STDERR, "PHP 8.1 may skip only the SensitiveParameter trace test.\n");
+                    exit(1);
+                }
+                echo "Confirmed the single expected PHP 8.1 SensitiveParameter limitation.", PHP_EOL;
+              ' "$report"
+            fi
+          }
+          run_phpunit phpunit-standard.xml
           php vendor/gouveatech/authorization/examples/demo.php
           composer dump-autoload --classmap-authoritative
-          vendor/bin/phpunit --configuration phpunit.xml.dist --fail-on-skipped --fail-on-warning --fail-on-risky
+          run_phpunit phpunit-authoritative.xml
           php vendor/gouveatech/authorization/examples/demo.php
 
       - name: Verify installation with runtime dependencies only
