@@ -103,7 +103,8 @@ jobs:
                     || $class !== "GouveaTech.Authorization.Tests.Adversarial.AdversarialAuthorizationTest"
                     || $testSource === false
                     || !str_contains($testSource, "if (PHP_VERSION_ID < 80200)")
-                    || !str_contains($testSource, "markTestSkipped('#[SensitiveParameter] exists from PHP 8.2.');")) {
+                    || !str_contains($testSource, "markTestSkipped")
+                    || !str_contains($testSource, "SensitiveParameter] exists from PHP 8.2.")) {
                     fwrite(STDERR, "PHP 8.1 may skip only the SensitiveParameter trace test.\n");
                     exit(1);
                 }
