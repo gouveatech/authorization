@@ -2,6 +2,13 @@
 
 All notable changes to this package are documented here.
 
+## 0.2.2 — 2026-12-28
+
+- Composer requirements now accept the source-available releases of the GouveaTech libraries: `gouveatech/authentication` ^0.1.1 || ^0.2.1.
+  Without this, this package could not be installed together with their newer versions.
+- `LICENSE` now names this release among the versions it applies to. The license terms are unchanged.
+- PHP code, APIs and behavior are unchanged.
+
 ## 0.2.1 — 2026-12-28
 
 - Fixes the distributed demo autoloader lookup when Authorization is installed by Composer; adds a regression that executes the demo from an installed-package layout.

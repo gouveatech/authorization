@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3c7562b26ea815e03f63515a00fa0578",
+    "content-hash": "4c2796eb396b4161e7bdf1cb48e1da04",
     "packages": [
         {
             "name": "gouveatech/authentication",
